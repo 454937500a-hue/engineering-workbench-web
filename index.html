@@ -1,0 +1,1459 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>工程工作台网页版</title>
+<style>
+:root{
+  --bg:#0a0a0b; --panel:#141416; --panel2:#1b1b1e; --line:#2a2a2e; --line2:#3a3a40;
+  --text:#f2f2f0; --dim:#a7a7ad; --faint:#6e6e76;
+  --accent:#f5a623; --accent-dim:rgba(245,166,35,.14);
+  --green:#3ecf8e; --red:#ff5c5c; --blue:#5aa9ff; --violet:#b18cff; --warn:#ffb84d;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  font-size:15px;line-height:1.55;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+button{font:inherit;cursor:pointer}
+input,select,textarea{font:inherit;color:var(--text);background:#101012;border:1px solid var(--line2);
+  border-radius:10px;padding:.55rem .7rem;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+textarea{min-height:4.2rem;resize:vertical}
+label{font-size:.82rem;color:var(--dim);display:block;margin-bottom:.3rem}
+a{color:var(--accent)}
+h1{font-size:1.45rem;margin:0;letter-spacing:.01em}
+h2{font-size:1.05rem;margin:0}
+h3{font-size:.95rem;margin:0}
+.topbar{position:sticky;top:0;z-index:40;background:rgba(10,10,11,.92);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1320px;margin:0 auto;padding:.65rem 1rem;display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:.6rem;font-weight:700;font-size:1.02rem}
+.brand .mark{width:30px;height:30px;border-radius:8px;background:var(--accent);color:#141005;
+  display:grid;place-items:center;font-weight:900;font-size:.95rem}
+.sync{margin-left:auto;display:flex;align-items:center;gap:.55rem;font-size:.82rem;color:var(--dim);flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--faint);flex:none}
+.dot.ok{background:var(--green)} .dot.err{background:var(--red)} .dot.busy{background:var(--warn)}
+.btn{background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:10px;
+  padding:.5rem .95rem;font-weight:600;display:inline-flex;align-items:center;gap:.4rem;justify-content:center}
+.btn:hover{border-color:var(--faint)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1a1204}
+.btn.danger{background:transparent;border-color:#5a2b2b;color:var(--red)}
+.btn.danger:hover{background:rgba(255,92,92,.12);border-color:var(--red)}
+.btn.small{padding:.32rem .7rem;font-size:.85rem;border-radius:8px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.layout{max-width:1320px;margin:0 auto;display:grid;grid-template-columns:196px 1fr;gap:1.1rem;padding:1rem}
+nav.side{display:flex;flex-direction:column;gap:2px;position:sticky;top:64px;align-self:start;
+  max-height:calc(100vh - 84px);overflow:auto;padding-bottom:1rem}
+nav.side button{text-align:left;background:none;border:none;color:var(--dim);padding:.52rem .75rem;
+  border-radius:9px;font-size:.93rem;display:flex;justify-content:space-between;align-items:center;gap:.4rem}
+nav.side button:hover{color:var(--text);background:var(--panel)}
+nav.side button.on{background:var(--accent-dim);color:var(--accent);font-weight:700}
+nav.side .cnt{font-size:.72rem;background:var(--panel2);border:1px solid var(--line);color:var(--dim);
+  border-radius:99px;padding:0 .45rem;line-height:1.5}
+nav.side button.on .cnt{color:var(--accent);border-color:var(--accent)}
+main{min-width:0}
+.page-head{display:flex;align-items:flex-end;gap:.8rem;flex-wrap:wrap;margin:.2rem 0 1rem}
+.page-head .sub{color:var(--dim);font-size:.88rem}
+.page-head .spacer{flex:1}
+.grid{display:grid;gap:.9rem}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.cols2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.cards{grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1rem}
+.card h3{margin-bottom:.55rem;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.kpi .num{font-size:1.9rem;font-weight:800;line-height:1.15}
+.kpi .lab{color:var(--dim);font-size:.85rem}
+.kpi .note{color:var(--faint);font-size:.78rem;margin-top:.2rem}
+.kpi.alert .num{color:var(--red)} .kpi.good .num{color:var(--green)} .kpi.amber .num{color:var(--accent)}
+.pill{display:inline-flex;align-items:center;border:1px solid var(--line2);border-radius:99px;
+  padding:.05rem .6rem;font-size:.78rem;color:var(--dim);white-space:nowrap}
+.pill.amber{color:var(--accent);border-color:var(--accent)}
+.pill.green{color:var(--green);border-color:var(--green)}
+.pill.red{color:var(--red);border-color:var(--red)}
+.pill.blue{color:var(--blue);border-color:var(--blue)}
+.pill.violet{color:var(--violet);border-color:var(--violet)}
+.row{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.muted{color:var(--dim)} .faint{color:var(--faint)} .small{font-size:.85rem}
+.empty{border:1px dashed var(--line2);border-radius:var(--radius);padding:1.6rem 1rem;text-align:center;color:var(--dim)}
+.list{display:flex;flex-direction:column}
+.list .item{padding:.6rem 0;border-bottom:1px solid var(--line);display:flex;gap:.7rem;align-items:flex-start}
+.list .item:last-child{border-bottom:none}
+.list .grow{flex:1;min-width:0}
+.bar{height:8px;background:#232327;border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.bar>i.green{background:var(--green)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:left;padding:.55rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--faint);font-weight:600;font-size:.8rem}
+.tablewrap{overflow-x:auto}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:.9rem;align-items:start}
+.board .col{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:.8rem}
+.board .col>h3{margin-bottom:.7rem}
+.taskcard{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:.75rem;margin-bottom:.65rem}
+.toolbar{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.9rem;align-items:center}
+.toolbar .search{flex:1;min-width:170px}
+.toolbar select{width:auto}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:.9rem}
+.formgrid .full{grid-column:1/-1}
+.modal-back{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:60;display:grid;place-items:end center;padding:0}
+.modal{background:#17171a;border:1px solid var(--line2);border-radius:18px 18px 0 0;width:min(680px,100%);
+  max-height:92vh;overflow:auto;padding:1.2rem}
+@media(min-width:700px){.modal-back{place-items:center;padding:1rem}.modal{border-radius:18px}}
+.modal h2{margin-bottom:1rem}
+.modal .modal-sub{color:var(--dim);font-size:.88rem;margin:-.6rem 0 1rem}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem 1.1rem}
+.detail-grid .full{grid-column:1/-1}
+.detail-item .k{color:var(--faint);font-size:.78rem;margin-bottom:.1rem}
+.detail-item .v{word-break:break-word}
+.modal .actions{display:flex;gap:.6rem;margin-top:1.1rem;flex-wrap:wrap;position:sticky;bottom:-1.2rem;background:#17171a;padding:.85rem 0 1.2rem;margin-bottom:-1.2rem}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(1.1rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:#232327;border:1px solid var(--line2);color:var(--text);border-radius:12px;padding:.7rem 1.1rem;
+  z-index:80;box-shadow:0 12px 32px rgba(0,0,0,.5);max-width:min(92vw,560px);text-align:center}
+.banner{border:1px solid #5a2b2b;background:rgba(255,92,92,.09);border-radius:var(--radius);
+  padding:.85rem 1rem;margin-bottom:1rem;color:#ffb3b3}
+.notice{border:1px solid var(--line2);background:var(--panel);border-radius:var(--radius);padding:.85rem 1rem;margin-bottom:1rem}
+.weekbars{display:grid;grid-template-columns:repeat(7,1fr);gap:.45rem;align-items:end;height:110px;margin-top:.6rem}
+.weekbars .wb{display:flex;flex-direction:column;align-items:center;gap:.35rem;height:100%;justify-content:flex-end}
+.weekbars .colbar{width:100%;max-width:38px;background:var(--accent);border-radius:6px 6px 0 0;min-height:3px}
+.weekbars .colbar.zero{background:#2c2c31}
+pre.brief{white-space:pre-wrap;word-break:break-word;background:#101012;border:1px solid var(--line);
+  border-radius:12px;padding:1rem;font-family:inherit;font-size:.92rem;margin:0}
+.tabs{display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:.9rem}
+.tabs button{background:var(--panel);border:1px solid var(--line2);color:var(--dim);border-radius:99px;padding:.42rem .95rem}
+.tabs button.on{color:#1a1204;background:var(--accent);border-color:var(--accent);font-weight:700}
+footer{max-width:1320px;margin:0 auto;padding:0 1rem 2.2rem;color:var(--faint);font-size:.82rem}
+@media(max-width:860px){
+  .layout{grid-template-columns:1fr;padding:.8rem}
+  nav.side{flex-direction:row;flex-wrap:wrap;position:static;padding:.2rem 0 .4rem;max-height:none}
+  nav.side button{white-space:nowrap;border:1px solid var(--line);border-radius:99px;padding:.45rem .8rem}
+  .board{grid-template-columns:1fr}
+  .formgrid{grid-template-columns:1fr}
+  h1{font-size:1.28rem}
+  .sync .hide-m{display:none}
+}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-in">
+  <div class="brand"><span class="mark">工</span>团队工程管理工作台</div>
+  <div class="sync">
+    <span class="dot" id="syncDot"></span>
+    <span id="syncText">连接云库中…</span>
+    <span class="hide-m" id="syncTime"></span>
+    <button class="btn small" id="refreshBtn" type="button">立即同步</button>
+  </div>
+</div></header>
+
+<div class="layout">
+  <nav class="side" id="nav" aria-label="工作台导航"></nav>
+  <main id="main"><div class="empty">正在从云库加载数据…</div></main>
+</div>
+<footer id="foot"></footer>
+<div id="modalRoot"></div>
+<div id="toastRoot"></div>
+
+<script>
+"use strict";
+/* ============ 云库（Supabase） ============ */
+var SB_URL = "https://myuegbpuqzuygilkcgvr.supabase.co";
+var SB_KEY = "sb_publishable_50smDwi4UbV_nfjgZcWwVg_h86au5MG";
+var REST = SB_URL + "/rest/v1/workbench_items";
+function sbHeaders(extra){
+  var h = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" };
+  if (extra) for (var k in extra) h[k] = extra[k];
+  return h;
+}
+
+/* ============ 常量与字段定义（与原面板同一套口径） ============ */
+var PROJECT_STAGES = ["待核对","线索","投标","合同待签","执行","验收","结算","复盘","暂停","已完成"];
+var PROCESS_STATUS = ["待开始","进行中","待确认","已完成"];
+var INSPECTION_STATUS = ["待报验","整改中","待复查","已闭环"];
+var HAZARD_CATEGORIES = ["高处作业","临时用电","文明施工","机械机具","消防","质量整改","其他"];
+var TASK_STATUS = ["待办","进行中","待回复","已完成"];
+var DOC_CATEGORIES = ["图纸与设计变更","技术交底记录","隐蔽验收资料","材料复试报告","合同","照片","施工日志","其他资料"];
+var EXPECTED_DOCS = {
+  "线索":["图纸与设计变更"], "投标":["图纸与设计变更","合同"],
+  "合同待签":["合同","图纸与设计变更"],
+  "执行":["技术交底记录","隐蔽验收资料","材料复试报告","照片"],
+  "验收":["隐蔽验收资料","材料复试报告","照片","技术交底记录"],
+  "结算":["合同","图纸与设计变更","隐蔽验收资料"], "复盘":["施工日志","照片"]
+};
+function F(key,label,type,opts){ var f={key:key,label:label,type:type||"text"}; if(opts) for(var k in opts) f[k]=opts[k]; return f; }
+var FIELD_DEFS = {
+  project:{title:"项目",fields:[
+    F("name","项目名","text",{required:true,placeholder:"如 MusicTribe二层改造"}),
+    F("stage","阶段","select",{options:PROJECT_STAGES}),
+    F("statusNote","原始状态备注","text",{placeholder:"如 试点准备 / 合同签署待核对"}),
+    F("owner","负责人"), F("client","客户 / 甲方"), F("location","地点"),
+    F("contractNo","合同编号"),
+    F("role","甲乙方角色","select",{options:["","乙方（承接）","甲方（发包）","总包 / 分包","顾问 / 设计","其他"]}),
+    F("amount","合同金额（元，留空=未录入）","number"),
+    F("received","累计收款（元，留空=未录入）","number"),
+    F("cost","已发生成本（元，留空=未录入）","number"),
+    F("startDate","开始日期","date"), F("endDate","计划完成日期","date"),
+    F("node","当前里程碑","text",{placeholder:"如 主体结构封顶"}),
+    F("nodeDate","里程碑日期","date"),
+    F("nextAction","下一步行动","text",{placeholder:"如 跟进合同签署"}),
+    F("progress","完成率 %（留空=未录入）","number"),
+    F("riskLevel","已发生风险等级","select",{options:["","绿","黄","红"]}),
+    F("risk","已发生风险","textarea",{placeholder:"已经发生的风险"}),
+    F("riskOwner","风险责任人"), F("riskClose","风险关闭条件"),
+    F("verifyItems","待核实项","textarea",{placeholder:"还没核实清楚的事项，与已发生风险分开"}),
+    F("path","资料路径备注","text",{placeholder:"如 Obsidian项目页 / 企业微信文件夹"})
+  ]},
+  process:{title:"工序",fields:[
+    F("title","工序名称","text",{required:true}), F("date","日期","date"), F("time","时间","time"),
+    F("project","所属项目","project"), F("detail","说明"),
+    F("status","状态","select",{options:PROCESS_STATUS})
+  ]},
+  inspection:{title:"报验 / 整改",fields:[
+    F("title","事项","text",{required:true}), F("code","编号","text",{placeholder:"如 A-0312"}),
+    F("project","所属项目","project"), F("part","部位"),
+    F("type","类型","select",{options:["隐蔽","材料","工序","安全","其他"]}),
+    F("reporter","报验人"), F("category","分类","select",{options:HAZARD_CATEGORIES}),
+    F("status","状态","select",{options:INSPECTION_STATUS}),
+    F("due","回复 / 完成期限","date"), F("team","责任班组"),
+    F("note","问题描述 / 备注","textarea"), F("reviewer","复核人"),
+    F("fixNote","整改说明","textarea"), F("reviewResult","复查结果")
+  ]},
+  task:{title:"协同任务",fields:[
+    F("title","任务","text",{required:true}), F("assignee","负责人"),
+    F("project","所属项目","project"),
+    F("priority","优先级","select",{options:["高","中","低"]}),
+    F("source","来源","select",{options:["企业微信","微信","会议","现场","其他"]}),
+    F("regDate","登记日期","date"), F("due","截止日期","date"), F("reviewer","复核人"),
+    F("acceptStd","验收标准","textarea",{placeholder:"做到什么程度算完成"}),
+    F("status","状态","select",{options:TASK_STATUS}), F("note","备注","textarea")
+  ]},
+  material:{title:"材料",fields:[
+    F("name","材料名","text",{required:true}), F("spec","规格","text",{placeholder:"如 Φ16"}),
+    F("project","所属项目","project"),
+    F("qty","库存数量（留空=未录入）","number"), F("unit","单位","text",{placeholder:"t / m³ / 匹"}),
+    F("daily","日均用量（算可用天数）","number"),
+    F("threshold","安全库存（低于自动预警）","number"),
+    F("supplier","供应商"), F("inDate","进场日期","date"),
+    F("acceptStatus","验收状态","select",{options:["","待验收","已验收","不合格"]}),
+    F("incoming","进场计划")
+  ]},
+  stock:{title:"出入库记录",fields:[
+    F("material","材料名","text",{required:true}),
+    F("type","类型","select",{options:["入库","出库"]}),
+    F("qty","数量","number",{required:true}), F("date","日期","date"), F("note","备注")
+  ]},
+  milestone:{title:"进度节点",fields:[
+    F("name","节点名","text",{required:true}), F("project","所属项目","project"),
+    F("planDate","计划日期","date"), F("actualDate","实际日期","date"), F("owner","负责人"),
+    F("status","状态","select",{options:["未开始","进行中","已完成","延期"]}),
+    F("progress","完成率 %（留空=未录入）","number")
+  ]},
+  log:{title:"施工日志",fields:[
+    F("date","日期","date",{required:true}), F("project","所属项目","project"),
+    F("weather","天气","text",{placeholder:"如 晴 18℃"}), F("area","作业面"),
+    F("labor","工种人数","text",{placeholder:"如 木工46、钢筋工32"}),
+    F("done","完成工序","textarea"), F("incoming","材料进场","textarea"),
+    F("problem","问题","textarea"), F("tomorrow","明日计划","textarea")
+  ]},
+  hazard:{title:"安全隐患",fields:[
+    F("title","隐患描述","text",{required:true}), F("project","所属项目","project"),
+    F("part","部位"), F("category","类别","select",{options:HAZARD_CATEGORIES}),
+    F("level","等级","select",{options:["一般","较大","重大"]}),
+    F("foundDate","发现日期","date"), F("owner","责任人"), F("due","整改期限","date"),
+    F("reviewer","复核人"), F("status","状态","select",{options:["已发现","整改中","已闭环"]})
+  ]},
+  change:{title:"图纸变更",fields:[
+    F("drawing","图纸名称","text",{required:true}), F("project","所属项目","project"),
+    F("version","版本","text",{placeholder:"如 V2"}), F("content","变更内容","textarea"),
+    F("proposer","提出方","text",{placeholder:"甲方 / 设计 / 施工"}), F("date","日期","date"),
+    F("status","状态","select",{options:["待确认","已确认","已下发"]}),
+    F("impact","影响","select",{options:["工期","造价","工期+造价","无"]})
+  ]},
+  document:{title:"资料",fields:[
+    F("title","资料名称","text",{required:true}),
+    F("category","分类","select",{options:DOC_CATEGORIES}),
+    F("project","所属项目","project"), F("count","份数","number"),
+    F("date","归档日期","date"), F("note","存放位置 / 备注","textarea")
+  ]},
+  visa:{title:"变更签证",fields:[
+    F("title","变更事项","text",{required:true}), F("project","所属项目","project"),
+    F("code","指令编号"), F("qtyConfirm","工程量确认","text",{placeholder:"如 已确认 120㎡"}),
+    F("quote","报价金额（元，留空=未录入）","number"),
+    F("status","状态","select",{options:["指令已发","工程量确认","报价中","审批中","已结算"]}),
+    F("owner","责任人"), F("due","截止日期","date"),
+    F("evidence","证据留存","textarea",{placeholder:"指令单 / 照片 / 签字确认存放位置"})
+  ]},
+  handover:{title:"收尾维保",fields:[
+    F("title","事项","text",{required:true}), F("project","所属项目","project"),
+    F("type","类型","select",{options:["竣工验收","结算","移交","质保金","维保"]}),
+    F("date","日期","date"), F("dueDate","到期日期（提醒）","date"),
+    F("amount","金额（元，留空=未录入）","number"), F("owner","责任人"),
+    F("status","状态","select",{options:["待办","进行中","已完成"]}), F("note","备注","textarea")
+  ]},
+  review:{title:"复盘",fields:[
+    F("project","项目","project",{required:true}), F("period","周期","text",{placeholder:"如 投标阶段 / 2026年12月"}),
+    F("date","复盘日期","date"), F("done","做成了什么","textarea"), F("stuck","卡在哪","textarea"),
+    F("cause","原因","textarea"), F("lesson","沉淀（清单 / 模板 / 经验）","textarea"),
+    F("targetVsActual","目标 vs 实际（工期/成本/利润/变更次数）","textarea"),
+    F("riskRealized","风险是否兑现","select",{options:["","未兑现","部分兑现","已兑现"]}),
+    F("reusePath","可复用清单落库位置"), F("author","填写人")
+  ]},
+  member:{title:"团队成员",fields:[
+    F("name","姓名","text",{required:true}), F("role","角色","text",{placeholder:"如 项目经理 / 施工员"}),
+    F("trade","工种")
+  ]}
+};
+var SEED_PROJECTS = [
+  "MusicTribe二层改造","百灵达办公楼装修工程","百灵达办公楼电梯","览讯综合楼精装修",
+  "MusicTribe智慧园区","鹤山古劳21米跨路管架改造","雅图仕四期外墙翻新工程","观序建设AI原生企业建设计划"
+];
+var STATUS_NOTES = {
+  "观序建设AI原生企业建设计划":"试点准备",
+  "雅图仕四期外墙翻新工程":"报审资料待完善",
+  "鹤山古劳21米跨路管架改造":"投标方案待核对",
+  "百灵达办公楼装修工程":"合同签署待核对"
+};
+/* ============ 状态与工具 ============ */
+function makeSeed(){
+  var seed=SEED_PROJECTS.map(function(name,i){
+    return { id:"seed-project-"+(i+1), kind:"project",
+      data:{ name:name, stage:"待核对", statusNote:STATUS_NOTES[name]||"待核对",
+        owner:"", node:"", nodeDate:"", nextAction:"", progress:null,
+        amount:null, received:null, cost:null, riskLevel:"", risk:"", verifyItems:"" },
+      updated_at:"", updated_by:"" }; });
+  seed.push({ id:"seed-flag-v1", kind:"meta", data:{seeded:1}, updated_at:"", updated_by:"" });
+  return seed;
+}
+/* 先用本地种子渲染完整页面，连上云库后以云端为准合并；断网也能看能填，恢复自动同步 */
+var items = makeSeed();
+var page = "overview";
+var myName = "";          /* 本次打开填写的姓名，仅内存 */
+var lastSync = null, syncState = "busy", pendingOps = [];
+var filters = {};         /* page -> {q, project, status} */
+var aiTab = "brief", aiText = "";
+var fillProjectId = "";
+
+function esc(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function s(it,k){ var v=it&&it.data?it.data[k]:""; return v==null?"":String(v); }
+function hasNum(it,k){ var v=it&&it.data?it.data[k]:null;
+  return v!==null&&v!==undefined&&v!==""&&!isNaN(Number(v)); }
+function n(it,k){ return hasNum(it,k)?Number(it.data[k]):0; }
+function fmtNum(it,k,suffix){ return hasNum(it,k)?(Number(it.data[k])+(suffix||"")):"未录入"; }
+function fmtMoney(v){ if(v===null||v===undefined||v===""||isNaN(Number(v))) return "未录入";
+  var x=Number(v); if(Math.abs(x)>=10000) return "¥"+(x/10000).toFixed(2).replace(/\.?0+$/,"")+"万";
+  return "¥"+x.toLocaleString("zh-CN"); }
+function byKind(kind){ return items.filter(function(i){return i.kind===kind;}); }
+function projects(){ return byKind("project"); }
+function projectNames(){ return projects().map(function(p){return s(p,"name");}).filter(Boolean); }
+function findItem(id){ for(var i=0;i<items.length;i++) if(items[i].id===id) return items[i]; return null; }
+function uid(kind){ return kind+"-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8); }
+function todayStr(d){ d=d||new Date();
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+var TODAY = todayStr();
+function overdueDays(dateValue){ if(!dateValue||dateValue>=TODAY) return 0;
+  return Math.round((new Date(TODAY+"T00:00:00")-new Date(dateValue.slice(0,10)+"T00:00:00"))/86400000); }
+function mondayOfWeek(){ var d=new Date(); d.setHours(0,0,0,0);
+  d.setDate(d.getDate()-((d.getDay()+6)%7)); return d; }
+function inThisWeek(dateValue){ if(!dateValue) return false;
+  var mon=mondayOfWeek(), sun=new Date(mon); sun.setDate(sun.getDate()+7);
+  var t=new Date(dateValue.slice(0,10)+"T00:00:00").getTime();
+  return t>=mon.getTime()&&t<sun.getTime(); }
+function taskStatus(t){ var st=s(t,"status"); return st==="待确认"?"待回复":st; }
+function toast(msg){ var r=document.getElementById("toastRoot");
+  r.innerHTML='<div class="toast">'+esc(msg)+"</div>";
+  setTimeout(function(){ r.innerHTML=""; },3400); }
+function pill(text,cls){ return '<span class="pill '+(cls||"")+'">'+esc(text)+"</span>"; }
+function stagePill(p){ var st=s(p,"stage")||"待核对";
+  var cls = st==="执行"?"amber":st==="已完成"?"green":st==="暂停"?"red":st==="待核对"?"":"blue";
+  return pill(st,cls); }
+function statusPill(st){
+  var map={"已完成":"green","已闭环":"green","已下发":"green","已验收":"green","已结算":"green",
+    "进行中":"blue","待报验":"blue","已确认":"blue","整改中":"amber","待确认":"amber","已发现":"amber",
+    "待复查":"violet","待回复":"violet","延期":"red","不合格":"red","重大":"red","较大":"amber"};
+  return pill(st||"—",map[st]||""); }
+function riskPill(p){ var lv=s(p,"riskLevel"); if(!lv) return pill("风险未录入");
+  return pill("风险·"+lv, lv==="红"?"red":lv==="黄"?"amber":"green"); }
+function progressHtml(p){
+  if(!hasNum(p,"progress")) return '<span class="muted small">完成率未录入</span>';
+  var v=Math.max(0,Math.min(100,Number(p.data.progress)));
+  return '<div class="row" style="gap:.55rem"><div class="bar" style="flex:1"><i class="'+(v>=100?"green":"")+
+    '" style="width:'+v+'%"></i></div><span class="small">'+v+"%</span></div>"; }
+
+/* 资料完整性：阶段已知才算正式缺失；待核对用默认清单估算，隔离不预警 */
+function missingDocs(p){
+  var stage=s(p,"stage"), known=!!EXPECTED_DOCS[stage];
+  var expected=EXPECTED_DOCS[stage]||["图纸与设计变更","技术交底记录"];
+  var have={}; byKind("document").forEach(function(d){
+    if(s(d,"project")===s(p,"name")) have[s(d,"category")]=1; });
+  return { list:expected.filter(function(c){return !have[c];}), estimate:!known };
+}
+
+/* ============ 统一统计口径（全站共用） ============ */
+function computeStats(){
+  var ps=projects(), tasks=byKind("task"), ins=byKind("inspection"),
+      hz=byKind("hazard"), mats=byKind("material"), ms=byKind("milestone");
+  var weekMs=ms.filter(function(m){return inThisWeek(s(m,"planDate"));});
+  var weekDone=weekMs.filter(function(m){return s(m,"status")==="已完成";});
+  var missFormal=0, missEstimate=0;
+  ps.forEach(function(p){ var md=missingDocs(p);
+    if(md.estimate) missEstimate+=md.list.length; else missFormal+=md.list.length; });
+  var entered=ps.filter(function(p){return hasNum(p,"amount");});
+  function sum(list,k){ return list.reduce(function(a,p){return a+n(p,k);},0); }
+  return {
+    total:ps.length,
+    building:ps.filter(function(p){return s(p,"stage")==="执行";}).length,
+    toVerify:ps.filter(function(p){return !s(p,"stage")||s(p,"stage")==="待核对";}).length,
+    progressEntered:ps.filter(function(p){return hasNum(p,"progress");}).length,
+    redRisk:ps.filter(function(p){return s(p,"riskLevel")==="红";}).length,
+    taskCounts:{ "待办":0,"进行中":0,"待回复":0,"已完成":0 },
+    overdueTasks:tasks.filter(function(t){return taskStatus(t)!=="已完成"&&overdueDays(s(t,"due"))>0;}),
+    openInspections:ins.filter(function(i){return s(i,"status")!=="已闭环";}),
+    overdueInspections:ins.filter(function(i){return s(i,"status")!=="已闭环"&&overdueDays(s(i,"due"))>0;}),
+    openHazards:hz.filter(function(h){return s(h,"status")!=="已闭环";}),
+    overdueHazards:hz.filter(function(h){return s(h,"status")!=="已闭环"&&overdueDays(s(h,"due"))>0;}),
+    materialAlerts:mats.filter(function(m){return hasNum(m,"qty")&&hasNum(m,"threshold")&&n(m,"threshold")>0&&n(m,"qty")<n(m,"threshold");}),
+    weekMilestones:weekMs, weekDone:weekDone,
+    weekRate: weekMs.length? Math.round(weekDone.length/weekMs.length*100) : null,
+    missingFormal:missFormal, missingEstimate:missEstimate,
+    cost:{ amount:sum(entered,"amount"), received:sum(ps,"received"), cost:sum(ps,"cost"),
+           entered:entered.length, receivedEntered:ps.filter(function(p){return hasNum(p,"received");}).length }
+  };
+}
+function anomalyList(st){
+  var out=[];
+  projects().filter(function(p){return s(p,"riskLevel")==="红";}).forEach(function(p){
+    out.push({level:"红",text:s(p,"name")+"："+(s(p,"risk")||"已发生风险（未填写说明）"),go:"projects"}); });
+  st.overdueInspections.forEach(function(i){
+    out.push({level:"逾期",text:"报验整改逾期 "+overdueDays(s(i,"due"))+" 天："+s(i,"title")+"（"+(s(i,"project")||"未关联项目")+"）",go:"inspections"}); });
+  st.overdueHazards.forEach(function(h){
+    out.push({level:"逾期",text:"安全隐患逾期 "+overdueDays(s(h,"due"))+" 天："+s(h,"title")+"（"+(s(h,"project")||"未关联项目")+"）",go:"hazards"}); });
+  st.overdueTasks.forEach(function(t){
+    out.push({level:"逾期",text:"任务逾期 "+overdueDays(s(t,"due"))+" 天："+s(t,"title")+"（"+(s(t,"assignee")||"负责人未填")+"）",go:"tasks"}); });
+  st.materialAlerts.forEach(function(m){
+    out.push({level:"预警",text:"材料低于安全库存："+s(m,"name")+" 库存 "+fmtNum(m,"qty")+s(m,"unit")+" / 安全库存 "+fmtNum(m,"threshold")+s(m,"unit"),go:"materials"}); });
+  byKind("handover").filter(function(h){return s(h,"status")!=="已完成"&&overdueDays(s(h,"dueDate"))>0;})
+    .forEach(function(h){ out.push({level:"逾期",text:"收尾维保到期未办："+s(h,"title")+"（"+(s(h,"project")||"")+"）",go:"handover"}); });
+  return out;
+}
+
+/* ============ 云同步 ============ */
+function setSync(state,text){
+  syncState=state;
+  var dot=document.getElementById("syncDot"), t=document.getElementById("syncText"),
+      tm=document.getElementById("syncTime");
+  dot.className="dot "+(state==="ok"?"ok":state==="err"?"err":"busy");
+  t.textContent=text;
+  tm.textContent=lastSync?("上次同步 "+lastSync.toLocaleTimeString("zh-CN",{hour12:false})):"";
+}
+function rowOf(it){ return { id:it.id, kind:it.kind, data:it.data,
+  updated_at:new Date().toISOString(), updated_by:myName||"" }; }
+function cloudUpsert(list){
+  return fetch(REST,{method:"POST",headers:sbHeaders({"Prefer":"resolution=merge-duplicates,return=minimal"}),
+    body:JSON.stringify(list.map(rowOf))}).then(function(r){
+      if(!r.ok) return r.text().then(function(t){throw new Error("云端写入失败 "+r.status+" "+t.slice(0,120));}); });
+}
+function cloudDelete(id){
+  return fetch(REST+"?id=eq."+encodeURIComponent(id),{method:"DELETE",
+    headers:sbHeaders({"Prefer":"return=minimal"})}).then(function(r){
+      if(!r.ok) throw new Error("云端删除失败 "+r.status); });
+}
+function queueOp(op){ pendingOps.push(op); flushOps(); }
+function flushOps(){
+  if(!pendingOps.length) return Promise.resolve();
+  var ops=pendingOps.slice(); pendingOps=[];
+  var chain=Promise.resolve();
+  ops.forEach(function(op){ chain=chain.then(function(){
+    return op.type==="delete"?cloudDelete(op.id):cloudUpsert([op.item]); }); });
+  return chain.then(function(){ setSync("ok","已同步到云库"); })
+    .catch(function(e){ pendingOps=ops.concat(pendingOps);
+      setSync("err","同步失败，待重试（"+pendingOps.length+" 项）"); });
+}
+function saveItem(it,isNew){
+  it.updated_at=new Date().toISOString(); it.updated_by=myName||"";
+  var idx=-1; items.forEach(function(x,i){ if(x.id===it.id) idx=i; });
+  if(idx>=0) items[idx]=it; else items.push(it);
+  queueOp({type:"upsert",item:it});
+  render();
+}
+function deleteItem(id){
+  if(fillProjectId===id) fillProjectId="";
+  items=items.filter(function(x){return x.id!==id;});
+  queueOp({type:"delete",id:id});
+  render();
+}
+function seedIfEmpty(rows){
+  if(rows.length>0) return Promise.resolve(rows);
+  var seed=makeSeed();
+  seed.forEach(function(x){ x.updated_at=new Date().toISOString(); });
+  return cloudUpsert(seed).then(function(){ return seed; });
+}
+function loadCloud(manual){
+  setSync("busy","同步中…");
+  return flushOps().then(function(){
+    return fetch(REST+"?select=id,kind,data,updated_at,updated_by&order=updated_at.asc",
+      {headers:sbHeaders()});
+  }).then(function(r){
+    if(!r.ok) throw new Error("读取云库失败 "+r.status);
+    return r.json();
+  }).then(function(rows){ return seedIfEmpty(rows); })
+  .then(function(rows){
+    /* 本地有未同步修改时不被云端覆盖 */
+    var pendingIds={}; pendingOps.forEach(function(op){
+      pendingIds[op.type==="delete"?op.id:op.item.id]=1; });
+    var local={}; items.forEach(function(i){ local[i.id]=i; });
+    items=rows.filter(function(r){return !(pendingIds[r.id]&&!local[r.id]);})
+      .map(function(r){ return pendingIds[r.id]&&local[r.id]?local[r.id]:r; });
+    Object.keys(pendingIds).forEach(function(id){
+      if(local[id]&&!items.some(function(i){return i.id===id;})) items.push(local[id]); });
+    lastSync=new Date(); TODAY=todayStr();
+    setSync(pendingOps.length?"err":"ok",
+      pendingOps.length?("有 "+pendingOps.length+" 项待重试"):"已同步 · 30 秒自动刷新");
+    render();
+    if(manual) toast("已从云库同步最新数据");
+  }).catch(function(e){
+    setSync("err","离线 · 显示本地数据，恢复后自动同步");
+    render();
+    if(manual) toast("连不上云库（"+e.message+"），填报会先存本地、恢复后自动同步");
+  });
+}
+/* ============ 导航与渲染 ============ */
+var PAGES=[
+  ["overview","现场总览"],["fill","团队填报"],["projects","项目管理"],
+  ["milestones","进度节点"],["logs","施工日志"],["inspections","报验整改"],
+  ["hazards","安全巡检"],["materials","材料台账"],["changes","图纸变更"],
+  ["tasks","任务看板"],["documents","资料归档"],["cost","成本回款"],
+  ["visa","变更签证"],["handover","收尾维保"],["reviews","复盘中心"],
+  ["ai","AI 助手"],["settings","系统设置"]
+];
+var PAGE_KIND={projects:"project",milestones:"milestone",logs:"log",inspections:"inspection",
+  hazards:"hazard",materials:"material",changes:"change",tasks:"task",documents:"document",
+  visa:"visa",handover:"handover",reviews:"review"};
+function navCount(key){
+  var st=computeStats();
+  if(key==="projects") return st.total;
+  if(key==="fill") return st.toVerify?("待核对 "+st.toVerify):"";
+  if(key==="inspections") return st.openInspections.length||"";
+  if(key==="hazards") return st.openHazards.length||"";
+  if(key==="tasks") return st.taskCounts["待办"]+st.taskCounts["进行中"]+st.taskCounts["待回复"]||"";
+  if(key==="materials") return st.materialAlerts.length?("预警 "+st.materialAlerts.length):"";
+  return "";
+}
+function renderNav(){
+  document.getElementById("nav").innerHTML=PAGES.map(function(p){
+    var c=navCount(p[0]);
+    return '<button type="button" data-go="'+p[0]+'" class="'+(page===p[0]?"on":"")+'">'+
+      "<span>"+p[1]+"</span>"+(c!==""?'<span class="cnt">'+esc(c)+"</span>":"")+"</button>";
+  }).join("");
+}
+function renderFoot(){
+  var st=computeStats();
+  document.getElementById("foot").textContent=
+    "项目 "+st.total+" 个 · 在建（执行阶段）"+st.building+" 个 · 待核对 "+st.toVerify+
+    " 个 · 协同任务 待办 "+st.taskCounts["待办"]+" / 进行中 "+st.taskCounts["进行中"]+
+    " / 待回复 "+st.taskCounts["待回复"]+" / 已完成 "+st.taskCounts["已完成"]+
+    " · 数据存于云库，全员同一份，30 秒自动同步";
+}
+function pageHead(title,sub,actions){
+  return '<div class="page-head"><div><h1>'+esc(title)+'</h1>'+
+    (sub?'<div class="sub">'+esc(sub)+"</div>":"")+'</div><div class="spacer"></div>'+
+    (actions||"")+"</div>";
+}
+function render(){
+  var st=computeStats();
+  st.taskCounts={"待办":0,"进行中":0,"待回复":0,"已完成":0};
+  byKind("task").forEach(function(t){ var k=taskStatus(t);
+    if(st.taskCounts[k]!==undefined) st.taskCounts[k]++; });
+  window.__stats=st;
+  renderNav(); renderFoot();
+  var m=document.getElementById("main");
+  var editing=document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)
+    &&m.contains(document.activeElement)&&document.activeElement.id!=="fltQ";
+  if(editing&&page!=="overview") return; /* 填写中不打断，同步状态照常更新 */
+  if(page==="overview") m.innerHTML=viewOverview(st);
+  else if(page==="fill") m.innerHTML=viewFill(st);
+  else if(page==="projects") m.innerHTML=viewProjects(st);
+  else if(page==="tasks") m.innerHTML=viewTasks(st);
+  else if(page==="materials") m.innerHTML=viewMaterials(st);
+  else if(page==="cost") m.innerHTML=viewCost(st);
+  else if(page==="ai") m.innerHTML=viewAI(st);
+  else if(page==="settings") m.innerHTML=viewSettings(st);
+  else if(PAGE_KIND[page]) m.innerHTML=viewList(page,st);
+  bindPage();
+}
+function go(p){ page=p; render(); window.scrollTo(0,0); }
+
+/* ============ 现场总览 ============ */
+function viewOverview(st){
+  var anomalies=anomalyList(st);
+  var todayProc=byKind("process").filter(function(p){return s(p,"date")===TODAY;})
+    .sort(function(a,b){return s(a,"time").localeCompare(s(b,"time"));});
+  var mon=mondayOfWeek(), weekCounts=[0,0,0,0,0,0,0];
+  byKind("hazard").forEach(function(h){ var d=s(h,"foundDate"); if(!d) return;
+    var t=new Date(d.slice(0,10)+"T00:00:00");
+    var diff=Math.round((t-mon)/86400000);
+    if(diff>=0&&diff<7) weekCounts[diff]++; });
+  var maxW=Math.max.apply(null,weekCounts.concat([1]));
+  var dowNames=["周一","周二","周三","周四","周五","周六","周日"];
+  var todayIdx=(new Date().getDay()+6)%7;
+  var html=pageHead("现场总览",TODAY+" · 在建按「执行」阶段计，未录入与真实 0 分开显示",
+    '<button class="btn primary" data-go="fill">团队填报</button>');
+  if(st.toVerify) html+='<div class="notice">还有 <b>'+st.toVerify+'</b> 个项目阶段待核对、'+
+    (st.total-st.progressEntered)+' 个项目完成率未录入。团队在「团队填报」里填完，这里自动更新。</div>';
+  html+='<div class="grid kpis">'
+    +kpi(st.building,"在建项目","执行阶段 · 共 "+st.total+" 个项目","amber")
+    +kpi(st.toVerify,"待核对项目","阶段未确认，不计入在建",st.toVerify?"alert":"good")
+    +kpi(st.weekRate===null?"—":st.weekRate+"%","本周节点达成",
+        st.weekMilestones.length?("本周到期里程碑 "+st.weekDone.length+"/"+st.weekMilestones.length):"本周无到期里程碑","")
+    +kpi(st.openInspections.length,"报验整改未闭环","逾期 "+st.overdueInspections.length+" 项",
+        st.overdueInspections.length?"alert":"")
+    +kpi(st.openHazards.length,"安全隐患未闭环","逾期 "+st.overdueHazards.length+" 项",
+        st.overdueHazards.length?"alert":"")
+    +kpi(st.materialAlerts.length,"材料预警","低于安全库存（未录入不预警）",
+        st.materialAlerts.length?"alert":"good")
+    +kpi(st.missingFormal,"缺失资料（正式）",
+        "另有默认清单估算 "+st.missingEstimate+" 项，仅提示不预警","")
+    +kpi(fmtMoney(st.cost.entered?st.cost.amount:null),"合同金额合计",
+        "已录入 "+st.cost.entered+"/"+st.total+" 个项目","")
+    +"</div>";
+  html+='<div class="grid cols2" style="margin-top:.9rem">';
+  html+='<section class="card"><h3>异常优先 <span class="muted small">逾期与红色风险排最前</span></h3>';
+  if(!anomalies.length) html+='<p class="muted">暂无异常。逾期整改、红色风险、材料预警会出现在这里。</p>';
+  else html+='<div class="list">'+anomalies.slice(0,10).map(function(a){
+    return '<div class="item"><span>'+pill(a.level,a.level==="预警"?"amber":"red")+
+      '</span><div class="grow">'+esc(a.text)+'</div>'+
+      '<button class="btn small" data-go="'+a.go+'">处理</button></div>'; }).join("")+"</div>";
+  html+="</section>";
+  html+='<section class="card"><h3>今日工序 <span class="muted small">'+esc(TODAY)+"</span></h3>";
+  if(!todayProc.length) html+='<p class="muted">今日工序未录入。团队填报时可顺带填写。</p>';
+  else html+='<div class="list">'+todayProc.map(function(p){
+    return '<div class="item"><div class="grow"><b>'+esc(s(p,"time")||"--:--")+"</b> "+
+      esc(s(p,"title"))+'<div class="muted small">'+esc(s(p,"project"))+
+      (s(p,"detail")?" · "+esc(s(p,"detail")):"")+"</div></div>"+statusPill(s(p,"status"))+"</div>";
+  }).join("")+"</div>";
+  html+="</section></div>";
+  html+='<div class="grid cols2" style="margin-top:.9rem">';
+  html+='<section class="card"><h3>本周安全隐患分布 <span class="muted small">只统计安全隐患，按发现日期</span></h3>'+
+    '<div class="weekbars">'+weekCounts.map(function(c,i){
+      return '<div class="wb"><span class="small">'+(c||"")+'</span>'+
+        '<div class="colbar'+(c?"":" zero")+'" style="height:'+Math.max(4,c/maxW*62)+'px"></div>'+
+        '<span class="small '+(i===todayIdx?"":"muted")+'">'+dowNames[i]+(i===todayIdx?"·今":"")+"</span></div>";
+    }).join("")+"</div></section>";
+  html+='<section class="card"><h3>报验整改与任务</h3><div class="list">'
+    +INSPECTION_STATUS.map(function(x){
+        var c=byKind("inspection").filter(function(i){return s(i,"status")===x;}).length;
+        return '<div class="item"><div class="grow">报验整改 · '+x+'</div><b>'+c+"</b></div>"; }).join("")
+    +TASK_STATUS.map(function(x){
+        return '<div class="item"><div class="grow">协同任务 · '+x+'</div><b>'+st.taskCounts[x]+"</b></div>"; }).join("")
+    +"</div></section></div>";
+  html+='<section class="card" style="margin-top:.9rem"><h3>项目进度</h3><div class="list">'
+    +projects().map(function(p){
+      return '<div class="item"><div class="grow"><div class="row"><b>'+esc(s(p,"name"))+"</b>"+
+        stagePill(p)+riskPill(p)+'</div><div class="muted small">'+
+        "原始状态："+esc(s(p,"statusNote")||"待核对")+" · 负责人："+esc(s(p,"owner")||"未填")+
+        (s(p,"node")?" · 里程碑："+esc(s(p,"node"))+(s(p,"nodeDate")?"（"+esc(s(p,"nodeDate"))+"）":""):"")+
+        (s(p,"nextAction")?" · 下一步："+esc(s(p,"nextAction")):"")+
+        '</div><div style="margin-top:.35rem">'+progressHtml(p)+"</div></div>"+
+        '<div class="row"><button class="btn small" data-detail="'+esc(p.id)+'">详情</button>'+
+        '<button class="btn small" data-fill="'+esc(p.id)+'">填报</button></div></div>';
+    }).join("")+"</div></section>";
+  return html;
+}
+function kpi(num,lab,note,cls){
+  return '<div class="card kpi '+(cls||"")+'"><div class="num">'+esc(num)+
+    '</div><div class="lab">'+esc(lab)+'</div><div class="note">'+esc(note)+"</div></div>";
+}
+
+/* ============ 团队填报 ============ */
+function viewFill(st){
+  var ps=projects();
+  if(!fillProjectId||!findItem(fillProjectId)) fillProjectId=ps.length?ps[0].id:"";
+  var p=findItem(fillProjectId);
+  var html=pageHead("团队填报","只填实际情况，不知道的留空（留空=未录入，不等于 0）。保存后实时同步到全员同一份面板。",
+    '<button class="btn primary" data-add-project>＋ 新增项目</button>');
+  html+='<section class="card"><div class="formgrid">'
+    +'<div><label for="fillName">你的姓名（必填，记录填报人）</label>'+
+      '<input id="fillName" value="'+esc(myName)+'" placeholder="如 张三" autocomplete="name"></div>'
+    +'<div><label for="fillProject">选择项目</label><select id="fillProject">'
+    +ps.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===fillProjectId?" selected":"")+">"+
+        esc(s(x,"name"))+"（"+esc(s(x,"stage")||"待核对")+"）</option>";}).join("")
+    +"</select></div></div>"
+    +'<div class="row" style="margin-top:.85rem"><button class="btn primary" data-add-project>＋ 新增项目录入</button>'
+    +(p?'<button class="btn" data-detail="'+esc(p.id)+'">项目详情</button>'
+        +'<button class="btn danger" data-del-project="'+esc(p.id)+'">删除当前项目</button>':"")
+    +"</div>";
+  if(p){
+    html+='<p class="muted small" style="margin:.8rem 0 0">原始状态备注：'+esc(s(p,"statusNote")||"待核对")+
+      (p.updated_by?" · 上次填报："+esc(p.updated_by):"")+
+      (p.updated_at?" · "+esc(String(p.updated_at).slice(0,16).replace("T"," ")):"")+"</p>";
+    html+='<div class="formgrid" style="margin-top:.9rem">'
+      +fieldHtml("stage","当前阶段","select",s(p,"stage")||"待核对",PROJECT_STAGES)
+      +fieldHtml("owner","负责人","text",s(p,"owner"))
+      +fieldHtml("progress","完成率 %（留空=未录入）","number",hasNum(p,"progress")?p.data.progress:"")
+      +fieldHtml("node","当前里程碑","text",s(p,"node"))
+      +fieldHtml("nodeDate","里程碑日期","date",s(p,"nodeDate"))
+      +fieldHtml("nextAction","下一步行动","text",s(p,"nextAction"))
+      +fieldHtml("riskLevel","已发生风险等级","select",s(p,"riskLevel"),["","绿","黄","红"])
+      +'<div></div>'
+      +fieldHtml("risk","已发生风险（已经发生的）","textarea",s(p,"risk"),null,true)
+      +fieldHtml("verifyItems","待核实项（还没核实清楚的）","textarea",s(p,"verifyItems"),null,true)
+      +fieldHtml("todayProcess","今日工序（可选，保存后进今日工序）","text","",null,true)
+      +fieldHtml("problem","问题 / 变更（可选，保存后生成待回复任务）","textarea","",null,true)
+      +"</div>"
+      +'<div class="row" style="margin-top:1.1rem"><button class="btn primary" id="fillSave" style="flex:1;min-height:3rem;font-size:1.02rem">保存填报并同步</button></div>';
+  } else html+='<div class="empty">暂无项目。<div style="margin-top:.8rem">'
+      +'<button class="btn primary" data-add-project>＋ 新增项目录入</button></div></div>';
+  html+="</section>";
+  var recent=ps.filter(function(x){return x.updated_by;})
+    .sort(function(a,b){return String(b.updated_at).localeCompare(String(a.updated_at));}).slice(0,6);
+  if(recent.length) html+='<section class="card" style="margin-top:.9rem"><h3>最近填报</h3><div class="list">'
+    +recent.map(function(x){return '<div class="item"><div class="grow">'+esc(s(x,"name"))+
+      ' <span class="muted small">'+esc(s(x,"stage"))+" · 完成率 "+fmtNum(x,"progress","%")+
+      "</span></div><span class=\"muted small\">"+esc(x.updated_by)+" · "+
+      esc(String(x.updated_at||"").slice(0,16).replace("T"," "))+"</span></div>";}).join("")+"</div></section>";
+  return html;
+}
+function fieldHtml(key,label,type,val,options,full){
+  var id="f_"+key, inner="";
+  if(type==="select") inner='<select id="'+id+'">'+(options||[]).map(function(o){
+      return '<option value="'+esc(o)+'"'+(String(val)===o?" selected":"")+">"+esc(o||"未录入")+"</option>";
+    }).join("")+"</select>";
+  else if(type==="textarea") inner='<textarea id="'+id+'">'+esc(val)+"</textarea>";
+  else inner='<input id="'+id+'" type="'+type+'" value="'+esc(val)+'"'+
+    (type==="number"?' inputmode="decimal" step="any"':"")+">";
+  return '<div class="'+(full?"full":"")+'"><label for="'+id+'">'+esc(label)+"</label>"+inner+"</div>";
+}
+function readField(key){ var el=document.getElementById("f_"+key); return el?el.value.trim():""; }
+function bindFill(){
+  var sel=document.getElementById("fillProject");
+  if(sel) sel.addEventListener("change",function(){ fillProjectId=sel.value;
+    var nm=document.getElementById("fillName"); if(nm) myName=nm.value.trim(); render(); });
+  var btn=document.getElementById("fillSave");
+  if(!btn) return;
+  btn.addEventListener("click",function(){
+    var name=document.getElementById("fillName").value.trim();
+    if(!name){ toast("请先填你的姓名"); document.getElementById("fillName").focus(); return; }
+    myName=name;
+    var p=findItem(fillProjectId); if(!p){ toast("项目不存在，请刷新"); return; }
+    var prog=readField("progress");
+    if(prog!==""&&(isNaN(Number(prog))||Number(prog)<0||Number(prog)>100)){
+      toast("完成率请填 0–100 的数字，或留空"); return; }
+    var data=Object.assign({},p.data,{
+      stage:readField("stage"), owner:readField("owner"),
+      progress:prog===""?null:Number(prog),
+      node:readField("node"), nodeDate:readField("nodeDate"),
+      nextAction:readField("nextAction"), riskLevel:readField("riskLevel"),
+      risk:readField("risk"), verifyItems:readField("verifyItems") });
+    saveItem({id:p.id,kind:"project",data:data});
+    var tp=readField("todayProcess"), prob=readField("problem");
+    if(tp) saveItem({id:uid("process"),kind:"process",data:{
+      title:tp,date:TODAY,time:new Date().toTimeString().slice(0,5),
+      project:s(p,"name"),detail:"团队填报（"+name+"）",status:"进行中"}});
+    if(prob) saveItem({id:uid("task"),kind:"task",data:{
+      title:prob,assignee:"",project:s(p,"name"),priority:"中",source:"其他",
+      regDate:TODAY,due:"",status:"待回复",note:"团队填报提出（"+name+"）",acceptStd:""}});
+    toast("填报已保存，正在同步到云库");
+    page="fill"; render();
+  });
+}
+/* ============ 项目管理 ============ */
+function viewProjects(st){
+  var html=pageHead("项目管理","在建按「执行」阶段计；完成率、金额留空显示未录入，不当 0 算。新增与删除都会同步到云库。",
+    '<button class="btn primary" data-add-project>＋ 新增项目</button>');
+  html+='<div class="grid cards">'+projects().map(function(p){
+    var md=missingDocs(p);
+    return '<article class="card"><h3>'+esc(s(p,"name"))+"</h3>"
+      +'<div class="row">'+stagePill(p)+riskPill(p)
+      +(s(p,"owner")?pill("负责人 "+s(p,"owner")):pill("负责人未填"))+"</div>"
+      +'<p class="small muted" style="margin:.6rem 0 .2rem">原始状态：'+esc(s(p,"statusNote")||"待核对")
+      +(s(p,"client")?" · 甲方："+esc(s(p,"client")):"")
+      +(s(p,"location")?" · "+esc(s(p,"location")):"")+"</p>"
+      +(s(p,"node")?'<p class="small" style="margin:.15rem 0">里程碑：'+esc(s(p,"node"))+
+          (s(p,"nodeDate")?"（"+esc(s(p,"nodeDate"))+(overdueDays(s(p,"nodeDate"))?"，已逾期 "+overdueDays(s(p,"nodeDate"))+" 天":"")+"）":"")+"</p>":"")
+      +(s(p,"nextAction")?'<p class="small" style="margin:.15rem 0">下一步：'+esc(s(p,"nextAction"))+"</p>":"")
+      +(s(p,"risk")?'<p class="small" style="margin:.15rem 0;color:var(--warn)">已发生风险：'+esc(s(p,"risk"))+"</p>":"")
+      +(s(p,"verifyItems")?'<p class="small muted" style="margin:.15rem 0">待核实：'+esc(s(p,"verifyItems"))+"</p>":"")
+      +'<div style="margin:.6rem 0">'+progressHtml(p)+"</div>"
+      +'<p class="small muted" style="margin:.2rem 0">合同 '+fmtMoney(hasNum(p,"amount")?p.data.amount:null)+
+        " · 已收 "+fmtMoney(hasNum(p,"received")?p.data.received:null)+
+        " · 成本 "+fmtMoney(hasNum(p,"cost")?p.data.cost:null)+"</p>"
+      +'<p class="small muted" style="margin:.2rem 0">资料缺失：'+
+        (md.list.length?esc(md.list.join("、")):"无")+
+        (md.estimate?' <span class="faint">（默认清单估算，仅提示）</span>':"")+"</p>"
+      +'<div class="row" style="margin-top:.7rem"><button class="btn small primary" data-fill="'+esc(p.id)+'">填报</button>'+
+        '<button class="btn small" data-detail="'+esc(p.id)+'">详情</button>'+
+        '<button class="btn small" data-edit="'+esc(p.id)+'">编辑</button>'+
+        '<button class="btn small danger" data-del-project="'+esc(p.id)+'">删除项目</button></div></article>';
+  }).join("")+"</div>";
+  if(!projects().length) html+='<div class="empty">暂无项目。<div style="margin-top:.8rem">'
+    +'<button class="btn primary" data-add-project>＋ 新增项目录入</button></div></div>';
+  return html;
+}
+
+/* ============ 通用台账页 ============ */
+var LIST_CFG={
+  milestones:{title:"进度节点",sub:"本周节点达成只按里程碑计划日期算",kind:"milestone",
+    main:function(i){return s(i,"name");},
+    meta:function(i){return [s(i,"project"),"计划 "+(s(i,"planDate")||"未填"),
+      s(i,"actualDate")?"实际 "+s(i,"actualDate"):"",s(i,"owner")?"负责人 "+s(i,"owner"):"",
+      "完成率 "+fmtNum(i,"progress","%")].filter(Boolean).join(" · ");},
+    status:function(i){return s(i,"status");},
+    overdue:function(i){return s(i,"status")!=="已完成"?overdueDays(s(i,"planDate")):0;}},
+  logs:{title:"施工日志",sub:"按日期倒序",kind:"log",
+    main:function(i){return (s(i,"date")||"未填日期")+" · "+(s(i,"project")||"未关联项目");},
+    meta:function(i){return [s(i,"weather"),s(i,"area"),s(i,"labor"),
+      s(i,"done")?"完成："+s(i,"done"):"",s(i,"problem")?"问题："+s(i,"problem"):"",
+      s(i,"tomorrow")?"明日："+s(i,"tomorrow"):""].filter(Boolean).join(" · ");},
+    status:function(){return "";}, overdue:function(){return 0;}},
+  inspections:{title:"报验整改",sub:"四状态：待报验 → 整改中 → 待复查 → 已闭环",kind:"inspection",
+    main:function(i){return s(i,"title");},
+    meta:function(i){return [s(i,"code"),s(i,"project"),s(i,"part"),s(i,"type"),
+      s(i,"team")?"责任 "+s(i,"team"):"","期限 "+(s(i,"due")||"未填"),
+      s(i,"note")].filter(Boolean).join(" · ");},
+    status:function(i){return s(i,"status");},
+    overdue:function(i){return s(i,"status")!=="已闭环"?overdueDays(s(i,"due")):0;},
+    quick:INSPECTION_STATUS},
+  hazards:{title:"安全巡检",sub:"隐患分布只统计本页记录",kind:"hazard",
+    main:function(i){return s(i,"title");},
+    meta:function(i){return [s(i,"project"),s(i,"part"),s(i,"category"),s(i,"level"),
+      "发现 "+(s(i,"foundDate")||"未填"),s(i,"owner")?"责任 "+s(i,"owner"):"",
+      "期限 "+(s(i,"due")||"未填")].filter(Boolean).join(" · ");},
+    status:function(i){return s(i,"status");},
+    overdue:function(i){return s(i,"status")!=="已闭环"?overdueDays(s(i,"due")):0;},
+    quick:["已发现","整改中","已闭环"]},
+  changes:{title:"图纸变更",sub:"变更确认后注意同步变更签证",kind:"change",
+    main:function(i){return s(i,"drawing")+(s(i,"version")?" "+s(i,"version"):"");},
+    meta:function(i){return [s(i,"project"),s(i,"content"),s(i,"proposer")?"提出方 "+s(i,"proposer"):"",
+      s(i,"date"),s(i,"impact")?"影响 "+s(i,"impact"):""].filter(Boolean).join(" · ");},
+    status:function(i){return s(i,"status");}, overdue:function(){return 0;},
+    quick:["待确认","已确认","已下发"]},
+  documents:{title:"资料归档",sub:"与项目阶段应交清单比对出缺失资料",kind:"document",
+    main:function(i){return s(i,"title");},
+    meta:function(i){return [s(i,"category"),s(i,"project"),
+      hasNum(i,"count")?i.data.count+" 份":"",s(i,"date"),s(i,"note")].filter(Boolean).join(" · ");},
+    status:function(){return "";}, overdue:function(){return 0;}},
+  visa:{title:"变更签证",sub:"指令 → 工程量确认 → 报价 → 审批 → 结算",kind:"visa",
+    main:function(i){return s(i,"title");},
+    meta:function(i){return [s(i,"project"),s(i,"code"),s(i,"qtyConfirm"),
+      "报价 "+fmtMoney(hasNum(i,"quote")?i.data.quote:null),
+      s(i,"owner")?"责任 "+s(i,"owner"):"","截止 "+(s(i,"due")||"未填")].filter(Boolean).join(" · ");},
+    status:function(i){return s(i,"status");},
+    overdue:function(i){return s(i,"status")!=="已结算"?overdueDays(s(i,"due")):0;},
+    quick:["指令已发","工程量确认","报价中","审批中","已结算"]},
+  handover:{title:"收尾维保",sub:"竣工验收、结算、移交、质保金、维保到期提醒",kind:"handover",
+    main:function(i){return s(i,"title");},
+    meta:function(i){return [s(i,"project"),s(i,"type"),s(i,"date")?"日期 "+s(i,"date"):"",
+      s(i,"dueDate")?"到期 "+s(i,"dueDate"):"",
+      "金额 "+fmtMoney(hasNum(i,"amount")?i.data.amount:null),
+      s(i,"owner")?"责任 "+s(i,"owner"):"",s(i,"note")].filter(Boolean).join(" · ");},
+    status:function(i){return s(i,"status");},
+    overdue:function(i){return s(i,"status")!=="已完成"?overdueDays(s(i,"dueDate")):0;},
+    quick:["待办","进行中","已完成"]},
+  reviews:{title:"复盘中心",sub:"目标 vs 实际、风险是否兑现、沉淀回流",kind:"review",
+    main:function(i){return (s(i,"project")||"未关联项目")+(s(i,"period")?" · "+s(i,"period"):"");},
+    meta:function(i){return [s(i,"date"),s(i,"done")?"做成："+s(i,"done"):"",
+      s(i,"stuck")?"卡点："+s(i,"stuck"):"",s(i,"cause")?"原因："+s(i,"cause"):"",
+      s(i,"targetVsActual")?"目标vs实际："+s(i,"targetVsActual"):"",
+      s(i,"riskRealized")?"风险"+s(i,"riskRealized"):"",
+      s(i,"lesson")?"沉淀："+s(i,"lesson"):""].filter(Boolean).join(" · ");},
+    status:function(){return "";}, overdue:function(){return 0;}}
+};
+function getFilter(p){ if(!filters[p]) filters[p]={q:"",project:"",status:""}; return filters[p]; }
+function toolbarHtml(p,statusOptions){
+  var f=getFilter(p);
+  return '<div class="toolbar"><input class="search" id="fltQ" placeholder="搜索…" value="'+esc(f.q)+'">'
+    +'<select id="fltProject"><option value="">全部项目</option>'
+    +projectNames().map(function(n){return '<option'+(f.project===n?" selected":"")+">"+esc(n)+"</option>";}).join("")
+    +"</select>"
+    +(statusOptions?'<select id="fltStatus"><option value="">全部状态</option>'
+      +statusOptions.map(function(x){return '<option'+(f.status===x?" selected":"")+">"+esc(x)+"</option>";}).join("")
+      +"</select>":"")
+    +"</div>";
+}
+function applyFilter(list,p,cfg){
+  var f=getFilter(p);
+  return list.filter(function(i){
+    if(f.project&&s(i,"project")!==f.project) return false;
+    if(f.status&&cfg.status(i)!==f.status) return false;
+    if(f.q){ var hay=(cfg.main(i)+" "+cfg.meta(i)).toLowerCase();
+      if(hay.indexOf(f.q.toLowerCase())<0) return false; }
+    return true; });
+}
+function viewList(p,st){
+  var cfg=LIST_CFG[p];
+  var statusOptions=cfg.quick||null;
+  var list=applyFilter(byKind(cfg.kind).slice().sort(function(a,b){
+    return String(b.updated_at||"").localeCompare(String(a.updated_at||"")); }),p,cfg);
+  var html=pageHead(cfg.title,cfg.sub,
+    '<button class="btn primary" data-add="'+cfg.kind+'">＋ 新增'+FIELD_DEFS[cfg.kind].title+"</button>");
+  html+=toolbarHtml(p,statusOptions);
+  if(cfg.kind==="document"){
+    var miss=projects().map(function(pr){var md=missingDocs(pr);
+      return {name:s(pr,"name"),md:md};}).filter(function(x){return x.md.list.length;});
+    if(miss.length) html+='<section class="card" style="margin-bottom:.9rem"><h3>各项目缺失资料</h3><div class="list">'
+      +miss.map(function(x){return '<div class="item"><div class="grow"><b>'+esc(x.name)+
+        '</b> <span class="muted small">缺 '+esc(x.md.list.join("、"))+
+        (x.md.estimate?"（默认清单估算，仅提示不预警）":"")+"</span></div></div>";}).join("")
+      +"</div></section>";
+  }
+  if(!list.length) return html+'<div class="empty">暂无记录，点右上角新增；团队填报的问题也会同步进来。</div>';
+  html+='<section class="card"><div class="list">'+list.map(function(i){
+    var od=cfg.overdue(i), stt=cfg.status(i);
+    return '<div class="item"><div class="grow"><div class="row"><b>'+esc(cfg.main(i))+"</b>"
+      +(stt?statusPill(stt):"")+(od?pill("逾期 "+od+" 天","red"):"")
+      +(i.data&&i.data.sample?pill("示例"):"")+"</div>"
+      +'<div class="muted small">'+esc(cfg.meta(i))+"</div>"
+      +(i.updated_by?'<div class="faint small">最后修改：'+esc(i.updated_by)+"</div>":"")
+      +'</div><div class="row">'
+      +(cfg.quick?'<select data-quick="'+esc(i.id)+'" aria-label="快速改状态" style="width:auto">'
+          +cfg.quick.map(function(x){return '<option'+(stt===x?" selected":"")+">"+esc(x)+"</option>";}).join("")
+          +"</select>":"")
+      +'<button class="btn small" data-edit="'+esc(i.id)+'">编辑</button>'
+      +'<button class="btn small danger" data-del="'+esc(i.id)+'">删除</button></div></div>';
+  }).join("")+"</div></section>";
+  return html;
+}
+
+/* ============ 任务看板 ============ */
+function viewTasks(st){
+  var html=pageHead("任务看板","待办 / 进行中 / 待回复 / 已完成，逾期标红",
+    '<button class="btn primary" data-add="task">＋ 新增任务</button>');
+  html+=toolbarHtml("tasks",null);
+  var f=getFilter("tasks");
+  var tasks=byKind("task").filter(function(t){
+    if(f.project&&s(t,"project")!==f.project) return false;
+    if(f.q&&(s(t,"title")+s(t,"assignee")+s(t,"project")).toLowerCase().indexOf(f.q.toLowerCase())<0) return false;
+    return true; });
+  html+='<div class="board">'+TASK_STATUS.map(function(col,ci){
+    var list=tasks.filter(function(t){return taskStatus(t)===col;});
+    return '<section class="col"><h3>'+col+' <span class="muted small">'+list.length+"</span></h3>"
+      +(list.length?list.map(function(t){
+          var od=col!=="已完成"?overdueDays(s(t,"due")):0;
+          return '<article class="taskcard"><b>'+esc(s(t,"title"))+"</b>"
+            +'<div class="muted small" style="margin:.3rem 0">'
+            +[s(t,"project"),s(t,"assignee")?"负责人 "+s(t,"assignee"):"负责人未填",
+              s(t,"priority")?"优先级 "+s(t,"priority"):"",s(t,"source")?"来源 "+s(t,"source"):"",
+              s(t,"due")?"截止 "+s(t,"due"):""].filter(Boolean).join(" · ")+"</div>"
+            +(s(t,"acceptStd")?'<div class="small">验收：'+esc(s(t,"acceptStd"))+"</div>":"")
+            +(od?'<div style="margin-top:.3rem">'+pill("逾期 "+od+" 天","red")+"</div>":"")
+            +'<div class="row" style="margin-top:.55rem">'
+            +(ci>0?'<button class="btn small" data-move="'+esc(t.id)+'|-1">← '+TASK_STATUS[ci-1]+"</button>":"")
+            +(ci<3?'<button class="btn small" data-move="'+esc(t.id)+'|1">'+TASK_STATUS[ci+1]+" →</button>":"")
+            +'<button class="btn small" data-edit="'+esc(t.id)+'">编辑</button>'
+            +'<button class="btn small danger" data-del="'+esc(t.id)+'">删除</button></div></article>';
+        }).join(""):'<p class="faint small">暂无</p>')
+      +"</section>";
+  }).join("")+"</div>";
+  return html;
+}
+
+/* ============ 材料台账 ============ */
+function viewMaterials(st){
+  var html=pageHead("材料台账","库存低于安全库存自动预警；未录入库存不预警",
+    '<button class="btn primary" data-add="material">＋ 新增材料</button>'+
+    '<button class="btn" data-add="stock">记出入库</button>');
+  html+=toolbarHtml("materials",null);
+  var f=getFilter("materials");
+  var mats=byKind("material").filter(function(m){
+    if(f.project&&s(m,"project")!==f.project) return false;
+    if(f.q&&(s(m,"name")+s(m,"spec")).toLowerCase().indexOf(f.q.toLowerCase())<0) return false;
+    return true; });
+  if(!mats.length) html+='<div class="empty">暂无材料记录，点右上角新增。</div>';
+  else html+='<div class="grid cards">'+mats.map(function(m){
+    var alert=hasNum(m,"qty")&&hasNum(m,"threshold")&&n(m,"threshold")>0&&n(m,"qty")<n(m,"threshold");
+    var days=hasNum(m,"qty")&&hasNum(m,"daily")&&n(m,"daily")>0?Math.floor(n(m,"qty")/n(m,"daily")):null;
+    return '<article class="card"><h3>'+esc(s(m,"name"))+(s(m,"spec")?" "+esc(s(m,"spec")):"")
+      +(alert?pill("低于安全库存","red"):"")+(s(m,"acceptStatus")?statusPill(s(m,"acceptStatus")):"")+"</h3>"
+      +'<p class="small muted" style="margin:.2rem 0">'+[s(m,"project"),s(m,"supplier")?"供应商 "+s(m,"supplier"):"",
+        s(m,"inDate")?"进场 "+s(m,"inDate"):"",s(m,"incoming")].filter(Boolean).join(" · ")+"</p>"
+      +'<p style="margin:.35rem 0">库存 <b>'+fmtNum(m,"qty")+"</b> "+esc(s(m,"unit"))+
+        ' <span class="muted small">安全库存 '+fmtNum(m,"threshold")+esc(s(m,"unit"))+
+        (days!==null?" · 约可用 "+days+" 天":"")+"</span></p>"
+      +'<div class="row"><button class="btn small" data-stockin="'+esc(m.id)+'">入库</button>'
+      +'<button class="btn small" data-stockout="'+esc(m.id)+'">出库</button>'
+      +'<button class="btn small" data-edit="'+esc(m.id)+'">编辑</button>'
+      +'<button class="btn small danger" data-del="'+esc(m.id)+'">删除</button></div></article>';
+  }).join("")+"</div>";
+  var stocks=byKind("stock").slice().sort(function(a,b){
+    return String(s(b,"date")).localeCompare(String(s(a,"date"))); }).slice(0,20);
+  html+='<section class="card" style="margin-top:.9rem"><h3>最近出入库</h3>'
+    +(stocks.length?'<div class="list">'+stocks.map(function(x){
+        return '<div class="item"><div class="grow">'+esc(s(x,"material"))+
+          ' <span class="muted small">'+esc(s(x,"date"))+(s(x,"note")?" · "+esc(s(x,"note")):"")+
+          (x.updated_by?" · "+esc(x.updated_by):"")+"</span></div>"+
+          pill(s(x,"type")+" "+fmtNum(x,"qty"),s(x,"type")==="入库"?"green":"amber")+
+          '<button class="btn small danger" data-del="'+esc(x.id)+'">删除</button></div>'; }).join("")+"</div>"
+      :'<p class="muted">暂无出入库记录。</p>')+"</section>";
+  return html;
+}
+
+/* ============ 成本回款 ============ */
+function viewCost(st){
+  var c=st.cost;
+  var rate=c.amount>0?Math.round(c.received/c.amount*100):null;
+  var html=pageHead("成本回款","只汇总已录入金额；未录入项目单独标注，不当 0 算");
+  html+='<div class="grid kpis">'
+    +kpi(fmtMoney(c.entered?c.amount:null),"合同金额合计","已录入 "+c.entered+"/"+st.total+" 个项目","amber")
+    +kpi(fmtMoney(c.receivedEntered?c.received:null),"累计收款","已录入 "+c.receivedEntered+"/"+st.total+" 个项目","good")
+    +kpi(fmtMoney(projects().some(function(p){return hasNum(p,"cost");})?c.cost:null),"已发生成本","","")
+    +kpi(rate===null?"—":rate+"%","回款率",rate===null?"合同金额未录入，无法计算":"累计收款 ÷ 合同金额","")
+    +"</div>";
+  html+='<section class="card" style="margin-top:.9rem"><div class="tablewrap"><table><thead><tr>'+
+    "<th>项目</th><th>阶段</th><th>合同金额</th><th>累计收款</th><th>回款率</th><th>已发生成本</th><th></th>"+
+    "</tr></thead><tbody>"
+    +projects().map(function(p){
+      var r=hasNum(p,"amount")&&n(p,"amount")>0&&hasNum(p,"received")
+        ?Math.round(n(p,"received")/n(p,"amount")*100)+"%":"—";
+      return "<tr><td><b>"+esc(s(p,"name"))+"</b></td><td>"+stagePill(p)+"</td><td>"+
+        fmtMoney(hasNum(p,"amount")?p.data.amount:null)+"</td><td>"+
+        fmtMoney(hasNum(p,"received")?p.data.received:null)+"</td><td>"+r+"</td><td>"+
+        fmtMoney(hasNum(p,"cost")?p.data.cost:null)+
+        '</td><td><div class="row"><button class="btn small" data-detail="'+esc(p.id)+'">详情</button>'
+        +'<button class="btn small" data-edit="'+esc(p.id)+'">录入/编辑</button>'
+        +'<button class="btn small danger" data-del-project="'+esc(p.id)+'">删除项目</button></div></td></tr>';
+    }).join("")+"</tbody></table></div></section>";
+  var visas=byKind("visa").filter(function(v){return s(v,"status")!=="已结算";});
+  html+='<section class="card" style="margin-top:.9rem"><h3>未结算变更签证</h3>'
+    +(visas.length?'<div class="list">'+visas.map(function(v){
+        return '<div class="item"><div class="grow">'+esc(s(v,"title"))+
+          ' <span class="muted small">'+esc(s(v,"project"))+" · 报价 "+
+          fmtMoney(hasNum(v,"quote")?v.data.quote:null)+"</span></div>"+statusPill(s(v,"status"))+"</div>";
+      }).join("")+"</div>":'<p class="muted">暂无未结算签证。</p>')+"</section>";
+  return html;
+}
+/* ============ AI 助手（按统一口径生成文本） ============ */
+function genBrief(st,kind){
+  var lines=[], anomalies=anomalyList(st);
+  if(kind==="brief"){
+    lines.push("【工程简报】"+TODAY);
+    lines.push("项目共 "+st.total+" 个，在建（执行）"+st.building+" 个，待核对 "+st.toVerify+
+      " 个，完成率已录入 "+st.progressEntered+" 个。");
+    lines.push("报验整改未闭环 "+st.openInspections.length+" 项（逾期 "+st.overdueInspections.length+
+      "），安全隐患未闭环 "+st.openHazards.length+" 项（逾期 "+st.overdueHazards.length+
+      "），材料预警 "+st.materialAlerts.length+" 项。");
+    lines.push("协同任务：待办 "+st.taskCounts["待办"]+"、进行中 "+st.taskCounts["进行中"]+
+      "、待回复 "+st.taskCounts["待回复"]+"、已完成 "+st.taskCounts["已完成"]+"。");
+    if(anomalies.length){ lines.push("异常优先：");
+      anomalies.slice(0,8).forEach(function(a){ lines.push("· "+a.text); }); }
+    else lines.push("异常优先：暂无逾期与红色风险。");
+    lines.push("项目动态：");
+    projects().forEach(function(p){
+      lines.push("· "+s(p,"name")+"｜"+(s(p,"stage")||"待核对")+"｜完成率 "+fmtNum(p,"progress","%")+
+        "｜负责人 "+(s(p,"owner")||"未填")+(s(p,"nextAction")?"｜下一步 "+s(p,"nextAction"):"")); });
+  } else if(kind==="weekly"){
+    var mon=mondayOfWeek(), sun=new Date(mon); sun.setDate(sun.getDate()+6);
+    lines.push("【工程周报】"+todayStr(mon)+" 至 "+todayStr(sun));
+    lines.push("本周里程碑："+(st.weekMilestones.length
+      ?("到期 "+st.weekMilestones.length+" 个，已完成 "+st.weekDone.length+" 个，达成率 "+st.weekRate+"%")
+      :"本周无到期里程碑"));
+    st.weekMilestones.forEach(function(m){
+      lines.push("· "+s(m,"name")+"（"+(s(m,"project")||"")+"，计划 "+s(m,"planDate")+"，"+s(m,"status")+"）"); });
+    lines.push("在建 "+st.building+" 个，待核对 "+st.toVerify+" 个；合同金额（已录入 "+st.cost.entered+
+      " 个项目）"+fmtMoney(st.cost.entered?st.cost.amount:null)+"，累计收款 "+
+      fmtMoney(st.cost.receivedEntered?st.cost.received:null)+"。");
+    lines.push("未闭环：报验整改 "+st.openInspections.length+"、安全隐患 "+st.openHazards.length+
+      "、材料预警 "+st.materialAlerts.length+"、缺失资料（正式）"+st.missingFormal+
+      "（另有估算 "+st.missingEstimate+" 项仅提示）。");
+    if(anomalies.length){ lines.push("需跟进异常：");
+      anomalies.slice(0,10).forEach(function(a){ lines.push("· "+a.text); }); }
+    lines.push("各项目：");
+    projects().forEach(function(p){
+      lines.push("· "+s(p,"name")+"｜"+(s(p,"stage")||"待核对")+"｜完成率 "+fmtNum(p,"progress","%")+
+        (s(p,"risk")?"｜风险："+s(p,"risk"):"")+(s(p,"verifyItems")?"｜待核实："+s(p,"verifyItems"):"")); });
+  } else {
+    lines.push("【周五维护清单】"+TODAY);
+    var checks=[];
+    if(st.toVerify) checks.push("核对 "+st.toVerify+" 个待核对项目的真实阶段与负责人（团队填报页）");
+    var noProg=st.total-st.progressEntered;
+    if(noProg) checks.push("补录 "+noProg+" 个项目的完成率（不知道留空，不要填 0 冒充）");
+    if(st.overdueInspections.length) checks.push("催办逾期报验整改 "+st.overdueInspections.length+" 项");
+    if(st.overdueHazards.length) checks.push("催办逾期安全隐患 "+st.overdueHazards.length+" 项");
+    if(st.overdueTasks.length) checks.push("跟进逾期任务 "+st.overdueTasks.length+" 项");
+    if(st.taskCounts["待回复"]) checks.push("回复待回复任务 "+st.taskCounts["待回复"]+" 项");
+    if(st.materialAlerts.length) checks.push("处理材料预警 "+st.materialAlerts.length+" 项（补货或调整安全库存）");
+    if(st.missingFormal) checks.push("补齐正式缺失资料 "+st.missingFormal+" 项");
+    checks.push("更新本周施工日志与下周工序安排");
+    checks.push("检查变更签证审批进度与回款节点");
+    checks.push("在系统设置导出一份数据备份");
+    checks.forEach(function(c,i){ lines.push((i+1)+". "+c); });
+  }
+  return lines.join("\n");
+}
+function viewAI(st){
+  if(!aiText) aiText=genBrief(st,aiTab);
+  var tabs=[["brief","今日简报"],["weekly","工程周报"],["friday","周五维护清单"]];
+  return pageHead("AI 助手","按全站统一口径从云库数据生成，可复制发企业微信")
+    +'<div class="tabs">'+tabs.map(function(t){
+        return '<button type="button" data-aitab="'+t[0]+'" class="'+(aiTab===t[0]?"on":"")+'">'+t[1]+"</button>";
+      }).join("")+"</div>"
+    +'<section class="card"><pre class="brief" id="aiText">'+esc(aiText)+"</pre>"
+    +'<div class="row" style="margin-top:.9rem"><button class="btn primary" id="aiCopy">复制文本</button>'
+    +'<button class="btn" id="aiRegen">按最新数据重新生成</button>'
+    +'<button class="btn" id="aiDownload">下载 .md</button></div></section>';
+}
+
+/* ============ 系统设置 ============ */
+function viewSettings(st){
+  var samples=items.filter(function(i){return i.data&&i.data.sample;});
+  return pageHead("系统设置","数据存于云库，全员同一份；导出可做备份，导入按记录合并")
+    +'<div class="grid cols2">'
+    +'<section class="card"><h3>同步状态</h3><p class="small muted">'
+    +"云库记录 "+items.filter(function(i){return i.kind!=="meta";}).length+" 条 · "+
+    (lastSync?"上次同步 "+lastSync.toLocaleString("zh-CN",{hour12:false}):"尚未同步")+
+    (pendingOps.length?" · 有 "+pendingOps.length+" 项待重试":" · 无待同步项")+"</p>"
+    +'<div class="row"><button class="btn" id="setSync">立即同步</button></div>'
+    +'<p class="small faint" style="margin-top:.7rem">拿到链接的人都能查看和填报，包括成本回款。链接只发团队内部。</p></section>'
+    +'<section class="card"><h3>导出 / 导入</h3>'
+    +'<div class="row"><button class="btn primary" id="exportBtn">导出全部数据（JSON）</button>'
+    +'<label class="btn" style="margin:0">导入合并<input type="file" id="importFile" accept=".json,application/json" hidden></label></div>'
+    +'<p class="small muted" style="margin-top:.7rem">导入前会显示条数，确认后按记录 ID 合并写入云库，同 ID 以导入文件为准。</p>'
+    +(samples.length?'<div class="row" style="margin-top:.6rem"><button class="btn danger" id="clearSamples">清除示例数据（'+samples.length+' 条）</button></div>':"")
+    +"</section>"
+    +'<section class="card"><h3>团队成员</h3>'
+    +(byKind("member").length?'<div class="list">'+byKind("member").map(function(m){
+        return '<div class="item"><div class="grow"><b>'+esc(s(m,"name"))+'</b> <span class="muted small">'+
+          [s(m,"role"),s(m,"trade")].filter(Boolean).join(" · ")+"</span></div>"+
+          '<button class="btn small" data-edit="'+esc(m.id)+'">编辑</button>'+
+          '<button class="btn small danger" data-del="'+esc(m.id)+'">删除</button></div>'; }).join("")+"</div>"
+      :'<p class="muted small">暂无成员名单。</p>')
+    +'<div class="row" style="margin-top:.7rem"><button class="btn" data-add="member">＋ 新增成员</button></div></section>'
+    +'<section class="card"><h3>统计口径</h3><ul class="small muted" style="margin:.2rem 0;padding-left:1.2rem">'
+    +"<li>在建 = 阶段为「执行」的项目；待核对不计入在建。</li>"
+    +"<li>未录入（留空）与真实 0 分开显示，未录入不参与金额汇总。</li>"
+    +"<li>周节点达成只按里程碑计划日期算，本周无到期节点显示 —。</li>"
+    +"<li>安全隐患分布只统计安全隐患，不含报验整改。</li>"
+    +"<li>阶段待核对项目的缺失资料为默认清单估算，只提示，不触发预警。</li>"
+    +"<li>首页、项目卡、台账、AI 周报共用同一套统计。</li></ul></section>"
+    +"</div>";
+}
+function download(name,text,type){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([text],{type:type||"application/json"}));
+  a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },400);
+}
+
+/* ============ 通用编辑弹窗 ============ */
+var editingId=null, editingKind=null;
+function openEditor(kind,id,preset){
+  editingKind=kind; editingId=id||null;
+  var it=id?findItem(id):null;
+  var def=FIELD_DEFS[kind];
+  var defaults={project:{stage:"待核对"},process:{date:TODAY,status:"待开始"},
+    inspection:{status:"待报验",category:"质量整改",due:TODAY},
+    task:{status:"待办",priority:"中",source:"企业微信",regDate:TODAY},
+    milestone:{status:"未开始",planDate:TODAY},log:{date:TODAY},
+    hazard:{category:"高处作业",level:"一般",status:"已发现",foundDate:TODAY},
+    change:{status:"待确认",impact:"工期",date:TODAY},
+    document:{category:DOC_CATEGORIES[0],date:TODAY},
+    visa:{status:"指令已发",due:TODAY},handover:{type:"竣工验收",status:"待办",date:TODAY},
+    review:{date:TODAY},stock:{type:"入库",date:TODAY},material:{},member:{}};
+  var vals=Object.assign({},defaults[kind]||{},preset||{},it?it.data:{});
+  var html='<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'
+    +"<h2>"+(it?"编辑":"新增")+def.title+"</h2>"
+    +'<div class="formgrid">'+def.fields.map(function(f){
+        var v=vals[f.key]==null?"":vals[f.key];
+        if(f.type==="project"){
+          return '<div><label for="e_'+f.key+'">'+esc(f.label)+(f.required?" *":"")+'</label>'+
+            '<select id="e_'+f.key+'"><option value="">未关联</option>'+
+            projectNames().map(function(n){return '<option'+(v===n?" selected":"")+">"+esc(n)+"</option>";}).join("")+
+            "</select></div>";
+        }
+        if(f.type==="select"){
+          return '<div><label for="e_'+f.key+'">'+esc(f.label)+'</label><select id="e_'+f.key+'">'+
+            f.options.map(function(o){return '<option value="'+esc(o)+'"'+(String(v)===o?" selected":"")+">"+
+              esc(o||"未录入")+"</option>";}).join("")+"</select></div>";
+        }
+        if(f.type==="textarea")
+          return '<div class="full"><label for="e_'+f.key+'">'+esc(f.label)+'</label>'+
+            '<textarea id="e_'+f.key+'" placeholder="'+esc(f.placeholder||"")+'">'+esc(v)+"</textarea></div>";
+        return '<div><label for="e_'+f.key+'">'+esc(f.label)+(f.required?" *":"")+'</label>'+
+          '<input id="e_'+f.key+'" type="'+f.type+'" value="'+esc(v)+'" placeholder="'+
+          esc(f.placeholder||"")+'"'+(f.type==="number"?' inputmode="decimal" step="any"':"")+"></div>";
+      }).join("")+"</div>"
+    +'<div class="actions"><button class="btn primary" id="editorSave" style="flex:1">保存并同步</button>'
+    +'<button class="btn" id="editorCancel">取消</button></div></div></div>';
+  document.getElementById("modalRoot").innerHTML=html;
+  document.getElementById("editorCancel").addEventListener("click",closeEditor);
+  document.getElementById("modalBack").addEventListener("click",function(e){
+    if(e.target.id==="modalBack") closeEditor(); });
+  document.getElementById("editorSave").addEventListener("click",function(){
+    var data=it?Object.assign({},it.data):{};
+    for(var i=0;i<def.fields.length;i++){
+      var f=def.fields[i], el=document.getElementById("e_"+f.key), v=el?el.value.trim():"";
+      if(f.required&&!v){ toast("请填写「"+f.label+"」"); if(el) el.focus(); return; }
+      if(f.type==="number") data[f.key]=v===""?null:(isNaN(Number(v))?null:Number(v));
+      else data[f.key]=v;
+    }
+    if(editingKind==="project"){
+      if(projectNameTaken(data.name,editingId)){
+        toast("已有同名项目「"+data.name+"」，请换个名称"); return; }
+      if(data.progress!==null&&data.progress!==undefined&&
+         (data.progress<0||data.progress>100)){
+        toast("完成率请填 0–100 的数字，或留空"); return; }
+    }
+    var item={id:editingId||uid(editingKind),kind:editingKind,data:data};
+    closeEditor(); saveItem(item); toast("已保存，正在同步到云库");
+  });
+}
+function closeEditor(){ document.getElementById("modalRoot").innerHTML=""; editingId=null; }
+function confirmModal(title,body,okText,onOk){
+  document.getElementById("modalRoot").innerHTML=
+    '<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'
+    +"<h2>"+esc(title)+'</h2><p class="muted">'+esc(body).replace(/\n/g,"<br>")+"</p>"
+    +'<div class="actions"><button class="btn danger" id="confirmOk" style="flex:1">'+esc(okText)+"</button>"
+    +'<button class="btn" id="confirmCancel">取消</button></div></div></div>';
+  document.getElementById("confirmCancel").addEventListener("click",closeEditor);
+  document.getElementById("modalBack").addEventListener("click",function(e){
+    if(e.target.id==="modalBack") closeEditor(); });
+  document.getElementById("confirmOk").addEventListener("click",function(){ closeEditor(); onOk(); });
+}
+
+/* ============ 新增项目 / 项目详情 / 删除项目 ============ */
+function projectNameTaken(name,exceptId){
+  var key=String(name||"").trim().toLowerCase();
+  return projects().some(function(p){
+    return p.id!==exceptId&&s(p,"name").trim().toLowerCase()===key; });
+}
+function relatedCount(p){
+  var name=s(p,"name");
+  return items.filter(function(i){return i.kind!=="project"&&s(i,"project")===name;}).length;
+}
+function openNewProject(){
+  var roleOptions=["","乙方（承接）","甲方（发包）","总包 / 分包","顾问 / 设计","其他"];
+  function sel(id,label,options,val){
+    return '<div><label for="'+id+'">'+label+'</label><select id="'+id+'">'
+      +options.map(function(o){return '<option value="'+esc(o)+'"'+(o===val?" selected":"")+">"
+        +esc(o||"未录入")+"</option>";}).join("")+"</select></div>";
+  }
+  function inp(id,label,type,ph,full){
+    return '<div class="'+(full?"full":"")+'"><label for="'+id+'">'+label+'</label>'
+      +'<input id="'+id+'" type="'+type+'" placeholder="'+esc(ph||"")+'"'
+      +(type==="number"?' inputmode="decimal" step="any" min="0" max="100"':"")+"></div>";
+  }
+  document.getElementById("modalRoot").innerHTML=
+    '<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true" aria-label="新增项目">'
+    +"<h2>新增项目</h2>"
+    +'<p class="modal-sub">保存后写入云库，并出现在团队填报和各台账的项目下拉里。不知道的留空，留空=未录入。</p>'
+    +'<div class="formgrid">'
+    +inp("np_name","项目名称 *","text","如 MusicTribe二层改造",true)
+    +sel("np_stage","阶段",PROJECT_STAGES,"待核对")
+    +inp("np_owner","负责人","text","")
+    +inp("np_progress","完成率 %（留空=未录入）","number","0–100")
+    +inp("np_node","当前里程碑","text","如 主体结构封顶")
+    +inp("np_nodeDate","里程碑日期","date","")
+    +inp("np_nextAction","下一步行动","text","如 跟进合同签署",true)
+    +inp("np_contractNo","合同编号","text","")
+    +inp("np_client","甲方（客户）","text","")
+    +sel("np_role","甲乙方角色",roleOptions,"")
+    +inp("np_statusNote","原始状态备注","text","如 试点准备 / 合同签署待核对",true)
+    +"</div>"
+    +'<div class="actions"><button class="btn primary" id="npSave" style="flex:1">新增并同步到云库</button>'
+    +'<button class="btn" id="npCancel">取消</button></div></div></div>';
+  var nameEl=document.getElementById("np_name");
+  nameEl.focus();
+  document.getElementById("npCancel").addEventListener("click",closeEditor);
+  document.getElementById("modalBack").addEventListener("click",function(e){
+    if(e.target.id==="modalBack") closeEditor(); });
+  document.getElementById("npSave").addEventListener("click",function(){
+    function v(id){ var el=document.getElementById(id); return el?el.value.trim():""; }
+    var name=v("np_name");
+    if(!name){ toast("请填写项目名称"); nameEl.focus(); return; }
+    if(projectNameTaken(name,null)){ toast("已有同名项目「"+name+"」，请换个名称"); nameEl.focus(); return; }
+    var prog=v("np_progress");
+    if(prog!==""&&(isNaN(Number(prog))||Number(prog)<0||Number(prog)>100)){
+      toast("完成率请填 0–100 的数字，或留空"); document.getElementById("np_progress").focus(); return; }
+    var item={id:uid("project"),kind:"project",data:{
+      name:name, stage:v("np_stage")||"待核对", owner:v("np_owner"),
+      progress:prog===""?null:Number(prog),
+      node:v("np_node"), nodeDate:v("np_nodeDate"), nextAction:v("np_nextAction"),
+      contractNo:v("np_contractNo"), client:v("np_client"), role:v("np_role"),
+      statusNote:v("np_statusNote")||"待核对",
+      location:"", amount:null, received:null, cost:null,
+      startDate:"", endDate:"", riskLevel:"", risk:"", riskOwner:"",
+      riskClose:"", verifyItems:"", path:"" }};
+    fillProjectId=item.id;
+    closeEditor(); saveItem(item);
+    toast("项目「"+name+"」已新增，正在同步到云库");
+  });
+}
+function openProjectDetail(id){
+  var p=findItem(id); if(!p||p.kind!=="project"){ toast("项目不存在，请刷新"); return; }
+  var md=missingDocs(p), rel=relatedCount(p);
+  function di(k,v,full){
+    return '<div class="detail-item'+(full?" full":"")+'"><div class="k">'+esc(k)
+      +'</div><div class="v">'+(v||'<span class="muted">未录入</span>')+"</div></div>";
+  }
+  function txt(k){ return s(p,k)?esc(s(p,k)):""; }
+  document.getElementById("modalRoot").innerHTML=
+    '<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true" aria-label="项目详情">'
+    +"<h2>"+esc(s(p,"name"))+"</h2>"
+    +'<div class="row" style="margin:-.5rem 0 1rem">'+stagePill(p)+riskPill(p)
+    +(s(p,"owner")?pill("负责人 "+s(p,"owner")):pill("负责人未填"))+"</div>"
+    +'<div class="detail-grid">'
+    +di("完成率",progressHtml(p),true)
+    +di("当前里程碑",txt("node")+(s(p,"nodeDate")?"（"+esc(s(p,"nodeDate"))+"）":""))
+    +di("下一步行动",txt("nextAction"))
+    +di("合同编号",txt("contractNo"))
+    +di("甲方（客户）",txt("client"))
+    +di("甲乙方角色",txt("role"))
+    +di("地点",txt("location"))
+    +di("原始状态备注",txt("statusNote"),true)
+    +di("合同金额",fmtMoney(hasNum(p,"amount")?p.data.amount:null))
+    +di("累计收款",fmtMoney(hasNum(p,"received")?p.data.received:null))
+    +di("已发生成本",fmtMoney(hasNum(p,"cost")?p.data.cost:null))
+    +di("计划周期",(s(p,"startDate")||s(p,"endDate"))
+        ?esc(s(p,"startDate")||"—")+" 至 "+esc(s(p,"endDate")||"—"):"")
+    +di("已发生风险",txt("risk"),true)
+    +di("待核实项",txt("verifyItems"),true)
+    +di("缺失资料",md.list.length?esc(md.list.join("、"))
+        +(md.estimate?"（默认清单估算，仅提示）":""):"无",true)
+    +di("关联记录",rel+" 条（任务 / 资料 / 日志等）")
+    +di("最后修改",(p.updated_by?esc(p.updated_by):"")
+        +(p.updated_at?" · "+esc(String(p.updated_at).slice(0,16).replace("T"," ")):""))
+    +"</div>"
+    +'<div class="actions"><button class="btn primary" data-fill="'+esc(p.id)+'" style="flex:1">去填报</button>'
+    +'<button class="btn" data-edit="'+esc(p.id)+'">编辑项目</button>'
+    +'<button class="btn danger" data-del-project="'+esc(p.id)+'">删除项目</button>'
+    +'<button class="btn" id="detailClose">关闭</button></div></div></div>';
+  document.getElementById("detailClose").addEventListener("click",closeEditor);
+  document.getElementById("modalBack").addEventListener("click",function(e){
+    if(e.target.id==="modalBack") closeEditor(); });
+}
+function confirmDeleteProject(id){
+  var p=findItem(id); if(!p||p.kind!=="project") return;
+  var name=s(p,"name")||"未命名项目", rel=relatedCount(p);
+  confirmModal("删除项目",
+    "确定删除项目「"+name+"」？\n删除会同步到云库，全员都看不到这个项目，总览与各页统计会自动更新。"
+    +(rel?"\n另有 "+rel+" 条关联记录（任务、资料、日志等）不会自动删除，会保留在各自台账里。":""),
+    "确认删除项目",
+    function(){ deleteItem(p.id); toast("项目「"+name+"」已删除，正在同步到云库"); });
+}
+
+/* ============ 事件绑定 ============ */
+function bindPage(){
+  if(page==="fill") bindFill();
+  var q=document.getElementById("fltQ");
+  if(q) q.addEventListener("input",function(){ getFilter(page).q=q.value;
+    var pos=q.selectionStart; render();
+    var q2=document.getElementById("fltQ"); if(q2){ q2.focus(); q2.setSelectionRange(pos,pos); } });
+  var fp=document.getElementById("fltProject");
+  if(fp) fp.addEventListener("change",function(){ getFilter(page).project=fp.value; render(); });
+  var fs=document.getElementById("fltStatus");
+  if(fs) fs.addEventListener("change",function(){ getFilter(page).status=fs.value; render(); });
+  document.querySelectorAll("[data-quick]").forEach(function(sel){
+    sel.addEventListener("change",function(){
+      var it=findItem(sel.getAttribute("data-quick")); if(!it) return;
+      var data=Object.assign({},it.data,{status:sel.value});
+      saveItem({id:it.id,kind:it.kind,data:data}); toast("状态已更新为 "+sel.value);
+    }); });
+  var aiCopy=document.getElementById("aiCopy");
+  if(aiCopy) aiCopy.addEventListener("click",function(){
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(aiText).then(function(){toast("已复制，可粘贴到企业微信");},
+        function(){toast("复制失败，请长按文本手动复制");});
+    else toast("请长按文本手动复制"); });
+  var aiRegen=document.getElementById("aiRegen");
+  if(aiRegen) aiRegen.addEventListener("click",function(){
+    aiText=genBrief(window.__stats,aiTab); render(); });
+  var aiDl=document.getElementById("aiDownload");
+  if(aiDl) aiDl.addEventListener("click",function(){
+    download("工程工作台-"+aiTab+"-"+TODAY+".md",aiText,"text/markdown"); });
+  var setSyncBtn=document.getElementById("setSync");
+  if(setSyncBtn) setSyncBtn.addEventListener("click",function(){ loadCloud(true); });
+  var exp=document.getElementById("exportBtn");
+  if(exp) exp.addEventListener("click",function(){
+    download("工程工作台备份-"+TODAY+".json",JSON.stringify(
+      {exportedAt:new Date().toISOString(),items:items.filter(function(i){return i.kind!=="meta";})},null,2));
+    toast("已导出备份文件"); });
+  var imp=document.getElementById("importFile");
+  if(imp) imp.addEventListener("change",function(){
+    var file=imp.files[0]; if(!file) return;
+    file.text().then(function(text){
+      var parsed=JSON.parse(text);
+      var list=Array.isArray(parsed)?parsed:parsed.items;
+      if(!Array.isArray(list)) throw new Error("文件格式不对");
+      list=list.filter(function(i){return i&&i.id&&i.kind&&i.data;});
+      confirmModal("导入合并", "文件中有 "+list.length+" 条记录，将按 ID 合并写入云库，同 ID 以导入文件为准。继续？",
+        "确认导入",function(){
+          list.forEach(function(i){
+            var idx=-1; items.forEach(function(x,j){ if(x.id===i.id) idx=j; });
+            var item={id:i.id,kind:i.kind,data:i.data,updated_at:new Date().toISOString(),updated_by:myName||""};
+            if(idx>=0) items[idx]=item; else items.push(item);
+            pendingOps.push({type:"upsert",item:item});
+          });
+          flushOps().then(function(){ render(); toast("导入完成，已同步到云库"); });
+          render();
+        });
+    }).catch(function(e){ toast("导入失败："+e.message); });
+    imp.value="";
+  });
+  var clr=document.getElementById("clearSamples");
+  if(clr) clr.addEventListener("click",function(){
+    var samples=items.filter(function(i){return i.data&&i.data.sample;});
+    confirmModal("清除示例数据","将删除 "+samples.length+" 条带「示例」标记的记录，真实项目不受影响。",
+      "确认清除",function(){ samples.forEach(function(i){ deleteItem(i.id); }); toast("示例数据已清除"); });
+  });
+}
+document.addEventListener("click",function(e){
+  var t=e.target.closest("[data-go],[data-add],[data-add-project],[data-detail],[data-del-project],[data-edit],[data-del],[data-fill],[data-move],[data-aitab],[data-stockin],[data-stockout]");
+  if(!t) return;
+  if(t.hasAttribute("data-go")) go(t.getAttribute("data-go"));
+  else if(t.hasAttribute("data-add-project")) openNewProject();
+  else if(t.hasAttribute("data-detail")) openProjectDetail(t.getAttribute("data-detail"));
+  else if(t.hasAttribute("data-del-project")) confirmDeleteProject(t.getAttribute("data-del-project"));
+  else if(t.hasAttribute("data-add")) openEditor(t.getAttribute("data-add"));
+  else if(t.hasAttribute("data-edit")){
+    var it=findItem(t.getAttribute("data-edit")); if(it) openEditor(it.kind,it.id); }
+  else if(t.hasAttribute("data-del")){
+    var d=findItem(t.getAttribute("data-del")); if(!d) return;
+    if(d.kind==="project"){ confirmDeleteProject(d.id); return; }
+    var label=s(d,"name")||s(d,"title")||s(d,"drawing")||FIELD_DEFS[d.kind].title;
+    confirmModal("删除记录","确定删除「"+label+"」？删除会同步到云库，全员都看不到。",
+      "确认删除",function(){ deleteItem(d.id); toast("已删除并同步"); });
+  }
+  else if(t.hasAttribute("data-fill")){ closeEditor(); fillProjectId=t.getAttribute("data-fill"); go("fill"); }
+  else if(t.hasAttribute("data-move")){
+    var parts=t.getAttribute("data-move").split("|"), task=findItem(parts[0]);
+    if(!task) return;
+    var idx=TASK_STATUS.indexOf(taskStatus(task))+Number(parts[1]);
+    idx=Math.max(0,Math.min(3,idx));
+    saveItem({id:task.id,kind:"task",data:Object.assign({},task.data,{status:TASK_STATUS[idx]})});
+  }
+  else if(t.hasAttribute("data-aitab")){
+    aiTab=t.getAttribute("data-aitab"); aiText=genBrief(window.__stats,aiTab); render(); }
+  else if(t.hasAttribute("data-stockin")||t.hasAttribute("data-stockout")){
+    var m=findItem(t.getAttribute("data-stockin")||t.getAttribute("data-stockout"));
+    if(!m) return;
+    openEditor("stock",null,{material:s(m,"name"),
+      type:t.hasAttribute("data-stockin")?"入库":"出库",date:TODAY});
+    var saveBtn=document.getElementById("editorSave");
+    /* 出入库保存后同步调整库存 */
+    saveBtn.addEventListener("click",function(){
+      setTimeout(function(){
+        var qtyEl=document.getElementById("e_qty");
+        if(qtyEl) return; /* 校验未通过，弹窗还在 */
+        var rec=byKind("stock").filter(function(x){return s(x,"material")===s(m,"name");})
+          .sort(function(a,b){return String(b.updated_at).localeCompare(String(a.updated_at));})[0];
+        if(!rec||!hasNum(rec,"qty")) return;
+        var delta=s(rec,"type")==="入库"?n(rec,"qty"):-n(rec,"qty");
+        var cur=hasNum(m,"qty")?n(m,"qty"):0;
+        saveItem({id:m.id,kind:"material",
+          data:Object.assign({},m.data,{qty:Math.max(0,cur+delta)})});
+        toast("库存已更新为 "+Math.max(0,cur+delta)+s(m,"unit"));
+      },60);
+    });
+  }
+});
+document.getElementById("nav").addEventListener("click",function(){});
+document.getElementById("refreshBtn").addEventListener("click",function(){ loadCloud(true); });
+render();
+loadCloud(false);
+setInterval(function(){ loadCloud(false); },30000);
+</script>
+</body>
+</html>
