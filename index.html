@@ -145,6 +145,15 @@ display:grid;place-items:center;font-weight:800;color:var(--accent);font-size:.7
 display:grid;place-items:center;font-weight:800;color:var(--accent);text-transform:uppercase;text-decoration:none}
 .attach-grid figcaption{font-size:.75rem;color:var(--dim);word-break:break-all;margin-top:.3rem;line-height:1.35}
 .lightbox-img{max-width:100%;max-height:68vh;border-radius:12px;display:block;margin:0 auto}
+.taskcard.overdue{border-color:#7a2b2b;background:rgba(255,92,92,.07)}
+.taskcard.due-soon{border-color:#6b4d16}
+.bar>i.red{background:var(--red)}
+.misschip{display:inline-flex;border:1px solid #6b4d16;color:var(--warn);border-radius:99px;
+padding:.02rem .55rem;font-size:.76rem;margin:.12rem .25rem .12rem 0;white-space:nowrap}
+.okchip{display:inline-flex;border:1px solid var(--green);color:var(--green);border-radius:99px;
+padding:.02rem .55rem;font-size:.76rem;white-space:nowrap}
+.grouphead{margin:.9rem 0 .2rem;font-size:.95rem}
+.grouphead:first-of-type{margin-top:.3rem}
 footer{max-width:1320px;margin:0 auto;padding:0 1rem 2.2rem;color:var(--faint);font-size:.82rem}
 @media(max-width:860px){
 .layout{grid-template-columns:1fr;padding:.8rem}
@@ -252,6 +261,10 @@ F("priority","优先级","select",{options:["高","中","低"]}),
 F("source","来源","select",{options:["企业微信","微信","会议","现场","其他"]}),
 F("regDate","登记日期","date"), F("due","截止日期","date"), F("reviewer","复核人"),
 F("acceptStd","验收标准","textarea",{placeholder:"做到什么程度算完成"}),
+F("proof","完成凭证（文字说明，标完成必填）","textarea",{placeholder:"如 已浇筑完成，监理已签字；凭证不计入资料完整率"}),
+F("proofLink","完成凭证附件链接（可选）","text",{placeholder:"粘贴照片/文件链接"}),
+F("completedBy","完成人（自报姓名）"), F("completedAt","完成时间"),
+F("reviewAt","复核时间（复核后才算闭环）"),
 F("status","状态","select",{options:TASK_STATUS}), F("note","备注","textarea")
 ]},
 material:{title:"材料",fields:[
@@ -386,6 +399,14 @@ var mon=mondayOfWeek(), sun=new Date(mon); sun.setDate(sun.getDate()+7);
 var t=new Date(dateValue.slice(0,10)+"T00:00:00").getTime();
 return t>=mon.getTime()&&t<sun.getTime(); }
 function taskStatus(t){ var st=s(t,"status"); return st==="待确认"?"待回复":st; }
+function fmtDateTime(d){ d=d||new Date();
+return todayStr(d)+" "+String(d.getHours()).padStart(2,"0")+":"+
+String(d.getMinutes()).padStart(2,"0"); }
+function daysUntil(dateValue){ if(!dateValue) return null;
+return Math.round((new Date(dateValue.slice(0,10)+"T00:00:00")-
+new Date(TODAY+"T00:00:00"))/86400000); }
+function taskClosed(t){ return taskStatus(t)==="已完成"&&!!s(t,"reviewer")&&!!s(t,"reviewAt"); }
+function taskPendingReview(t){ return taskStatus(t)==="已完成"&&!taskClosed(t); }
 function toast(msg){ var r=document.getElementById("toastRoot");
 r.innerHTML='<div class="toast">'+esc(msg)+"</div>";
 setTimeout(function(){ r.innerHTML=""; },3400); }
@@ -413,6 +434,77 @@ var have={}; byKind("document").forEach(function(d){
 /* 按应交清单项计算（同类多附件只算一项），附件仅作证据；回收站里的不算已交 */
 if(!(d.data&&d.data.deleted)&&s(d,"project")===s(p,"name")) have[s(d,"category")]=1; });
 return { list:expected.filter(function(c){return !have[c];}), estimate:!known };
+}
+/* ============ 数据补齐引导（未知/未录入与真实 0 分开；估算不计入） ============ */
+var PROJECT_FILL_CHECKS=[
+["stage","阶段",function(p){ var v=s(p,"stage"); return !!v&&v!=="待核对"; }],
+["owner","负责人",function(p){ return !!s(p,"owner"); }],
+["node","当前里程碑",function(p){ return !!s(p,"node"); }],
+["nodeDate","里程碑日期",function(p){ return !!s(p,"nodeDate"); }],
+["nextAction","下一步行动",function(p){ return !!s(p,"nextAction"); }],
+["progress","完成率",function(p){ return hasNum(p,"progress"); }],
+["amount","合同金额",function(p){ return hasNum(p,"amount"); }],
+["riskLevel","风险等级",function(p){ return !!s(p,"riskLevel"); }]
+];
+function projectCompleteness(p){
+var missing=[],filled=0;
+PROJECT_FILL_CHECKS.forEach(function(c){
+if(c[2](p)) filled++; else missing.push(c[1]); });
+return {filled:filled,total:PROJECT_FILL_CHECKS.length,missing:missing,
+pct:Math.round(filled/PROJECT_FILL_CHECKS.length*100)};
+}
+function completenessHtml(){
+var ps=projects(), filled=0,total=0;
+var rows=ps.map(function(p){ var c=projectCompleteness(p);
+filled+=c.filled; total+=c.total; return {p:p,c:c}; });
+var pct=total?Math.round(filled/total*100):100;
+var samples=items.filter(function(i){return i.data&&i.data.sample;}).length;
+var html='<section class="card" style="margin:.9rem 0"><h3>数据补齐引导 '
++'<span class="muted small">总体完成度 '+pct+'%（已填 '+filled+'/'+total+' 项，待填 '+(total-filled)+' 项）</span></h3>'
++'<div class="bar" style="margin:.2rem 0 .5rem"><i class="'+(pct>=100?"green":"")+'" style="width:'+pct+'%"></i></div>'
++'<p class="muted small" style="margin:.2rem 0 .6rem">未知/未录入与真实 0 分开：完成率、金额填 0 算已录入，留空算未填；阶段「待核对」算未填。'
++'阶段未确认项目的缺失资料只是默认清单估算，不计入完成度、不触发预警。</p>';
+if(samples) html+='<div class="notice" style="margin-bottom:.7rem">当前有 <b>'+samples+'</b> 条示例数据（带「示例」标记），不会自动删除。'
++'确认不用后到系统设置手动清除。 <button class="btn small" data-go="settings">去系统设置</button></div>';
+if(!rows.length) return html+'<p class="muted">暂无项目。</p></section>';
+return html+'<div class="list">'+rows.map(function(r){
+return '<div class="item"><div class="grow"><div class="row"><b>'+esc(s(r.p,"name"))+"</b>"
++stagePill(r.p)+'<span class="muted small">完成度 '+r.c.pct+'%（'+r.c.filled+'/'+r.c.total+'）</span></div>'
++'<div class="bar" style="margin:.4rem 0;max-width:420px"><i class="'+(r.c.pct>=100?"green":"")+'" style="width:'+r.c.pct+'%"></i></div>'
++(r.c.missing.length
+? '<div><span class="muted small">待填：</span>'+r.c.missing.map(function(m){
+return '<span class="misschip">'+esc(m)+"</span>"; }).join("")+"</div>"
+: '<span class="okchip">已齐全</span>')
++'</div><button class="btn small primary" data-fill="'+esc(r.p.id)+'">去填报</button></div>';
+}).join("")+"</div></section>";
+}
+/* ============ 操作审计日志（kind=audit，同表云端同步） ============ */
+function kindLabel(kind){
+if(kind==="audit") return "审计日志";
+if(kind==="backup") return "数据备份";
+if(kind==="import") return "数据导入";
+if(kind==="anomaly") return "异常清单";
+return (FIELD_DEFS[kind]&&FIELD_DEFS[kind].title)||kind;
+}
+function itemTitle(it){
+if(!it||!it.data) return "";
+return s(it,"name")||s(it,"title")||s(it,"drawing")||s(it,"material")||s(it,"project")||"未命名";
+}
+function addAudit(action,it,detail,actor){
+if(!it||it.kind==="audit") return null;
+var who=actor||myName||(it.data&&(s(it,"uploader")||s(it,"author")||s(it,"completedBy")))||"未填写姓名";
+var a={id:uid("audit"),kind:"audit",
+data:{actor:who,action:action,targetKind:it.kind,targetLabel:kindLabel(it.kind),
+targetId:it.id||"",targetTitle:itemTitle(it),detail:detail||"",
+at:new Date().toISOString()},
+updated_at:new Date().toISOString(),updated_by:who};
+items.push(a);
+queueOp({type:"upsert",item:a});
+return a;
+}
+function auditList(){
+return byKind("audit").slice().sort(function(a,b){
+return String(s(b,"at")||b.updated_at||"").localeCompare(String(s(a,"at")||a.updated_at||"")); });
 }
 /* ============ 照片 / 文件附件（Supabase Storage） ============ */
 var uploadJobs = [], uploading = false;
@@ -837,6 +929,8 @@ progressEntered:ps.filter(function(p){return hasNum(p,"progress");}).length,
 redRisk:ps.filter(function(p){return s(p,"riskLevel")==="红";}).length,
 taskCounts:{ "待办":0,"进行中":0,"待回复":0,"已完成":0 },
 overdueTasks:tasks.filter(function(t){return taskStatus(t)!=="已完成"&&overdueDays(s(t,"due"))>0;}),
+pendingReviewTasks:tasks.filter(taskPendingReview),
+closedTasks:tasks.filter(taskClosed),
 openInspections:ins.filter(function(i){return s(i,"status")!=="已闭环";}),
 overdueInspections:ins.filter(function(i){return s(i,"status")!=="已闭环"&&overdueDays(s(i,"due"))>0;}),
 openHazards:hz.filter(function(h){return s(h,"status")!=="已闭环";}),
@@ -849,21 +943,118 @@ cost:{ amount:sum(entered,"amount"), received:sum(ps,"received"), cost:sum(ps,"c
 entered:entered.length, receivedEntered:ps.filter(function(p){return hasNum(p,"received");}).length }
 };
 }
-function anomalyList(st){
+function anomalyItems(st){
 var out=[];
 projects().filter(function(p){return s(p,"riskLevel")==="红";}).forEach(function(p){
-out.push({level:"红",text:s(p,"name")+"："+(s(p,"risk")||"已发生风险（未填写说明）"),go:"projects"}); });
+out.push({level:"红",owner:s(p,"riskOwner")||s(p,"owner"),
+matter:s(p,"name")+"："+(s(p,"risk")||"已发生风险（未填写说明）"),
+due:s(p,"nodeDate"),overdue:overdueDays(s(p,"nodeDate")),
+missing:s(p,"riskClose")?("关闭条件："+s(p,"riskClose")):"风险说明/关闭条件",
+go:"projects"}); });
 st.overdueInspections.forEach(function(i){
-out.push({level:"逾期",text:"报验整改逾期 "+overdueDays(s(i,"due"))+" 天："+s(i,"title")+"（"+(s(i,"project")||"未关联项目")+"）",go:"inspections"}); });
+out.push({level:"逾期",owner:s(i,"team")||s(i,"reporter"),
+matter:"报验整改："+s(i,"title")+"（"+(s(i,"project")||"未关联项目")+"）",
+due:s(i,"due"),overdue:overdueDays(s(i,"due")),
+missing:s(i,"status")==="待复查"?"复查闭环":"整改回复/闭环（当前："+s(i,"status")+"）",
+go:"inspections"}); });
 st.overdueHazards.forEach(function(h){
-out.push({level:"逾期",text:"安全隐患逾期 "+overdueDays(s(h,"due"))+" 天："+s(h,"title")+"（"+(s(h,"project")||"未关联项目")+"）",go:"hazards"}); });
-st.overdueTasks.forEach(function(t){
-out.push({level:"逾期",text:"任务逾期 "+overdueDays(s(t,"due"))+" 天："+s(t,"title")+"（"+(s(t,"assignee")||"负责人未填")+"）",go:"tasks"}); });
+out.push({level:"逾期",owner:s(h,"owner"),
+matter:"安全隐患："+s(h,"title")+"（"+(s(h,"project")||"未关联项目")+"）",
+due:s(h,"due"),overdue:overdueDays(s(h,"due")),
+missing:"整改闭环（当前："+s(h,"status")+"）",go:"hazards"}); });
+st.overdueTasks.forEach(function(tk){
+out.push({level:"逾期",owner:s(tk,"assignee"),
+matter:"任务："+s(tk,"title")+(s(tk,"project")?"（"+s(tk,"project")+"）":""),
+due:s(tk,"due"),overdue:overdueDays(s(tk,"due")),
+missing:(s(tk,"acceptStd")?"":"验收标准、")+"完成凭证+复核销项",go:"tasks"}); });
+(st.pendingReviewTasks||[]).forEach(function(tk){
+out.push({level:"待复核",owner:s(tk,"reviewer")||s(tk,"assignee"),
+matter:"任务待复核："+s(tk,"title")+(s(tk,"project")?"（"+s(tk,"project")+"）":""),
+due:s(tk,"due"),overdue:overdueDays(s(tk,"due")),
+missing:s(tk,"proof")?"复核销项（复核人+复核时间）":"完成凭证+复核销项",go:"tasks"}); });
 st.materialAlerts.forEach(function(m){
-out.push({level:"预警",text:"材料低于安全库存："+s(m,"name")+" 库存 "+fmtNum(m,"qty")+s(m,"unit")+" / 安全库存 "+fmtNum(m,"threshold")+s(m,"unit"),go:"materials"}); });
+out.push({level:"预警",owner:"",
+matter:"材料低于安全库存："+s(m,"name")+(s(m,"project")?"（"+s(m,"project")+"）":""),
+due:"",overdue:0,
+missing:"补货（库存 "+fmtNum(m,"qty")+s(m,"unit")+" / 安全库存 "+fmtNum(m,"threshold")+s(m,"unit")+"）",
+go:"materials"}); });
 byKind("handover").filter(function(h){return s(h,"status")!=="已完成"&&overdueDays(s(h,"dueDate"))>0;})
-.forEach(function(h){ out.push({level:"逾期",text:"收尾维保到期未办："+s(h,"title")+"（"+(s(h,"project")||"")+"）",go:"handover"}); });
+.forEach(function(h){
+out.push({level:"逾期",owner:s(h,"owner"),
+matter:"收尾维保到期未办："+s(h,"title")+"（"+(s(h,"project")||"")+"）",
+due:s(h,"dueDate"),overdue:overdueDays(s(h,"dueDate")),
+missing:"办理完成"+(s(h,"type")?"（"+s(h,"type")+"）":""),go:"handover"}); });
 return out;
+}
+function anomalyList(st){
+return anomalyItems(st).map(function(a){
+return {level:a.level,go:a.go,
+text:(a.overdue?"逾期 "+a.overdue+" 天：":"")+a.matter
++"（责任人 "+(a.owner||"未填")+"）· 缺："+a.missing}; });
+}
+function anomalyGroups(st){
+var map={},order=[];
+anomalyItems(st).forEach(function(a){
+var key=a.owner||"未填责任人";
+if(!map[key]){ map[key]=[]; order.push(key); }
+map[key].push(a); });
+order.sort(function(a,b){
+if(a==="未填责任人") return 1;
+if(b==="未填责任人") return -1;
+return a.localeCompare(b,"zh-CN"); });
+return order.map(function(k){
+return {owner:k,list:map[k].slice().sort(function(x,y){return y.overdue-x.overdue;})}; });
+}
+function sanitizeCopyText(txt){
+return String(txt==null?"":txt)
+.replace(/1[3-9]\d{9}/g,"[手机号已隐藏]")
+.replace(/[¥￥]\s*[\d,.]+\s*(万|元)?/g,"[金额已隐藏]")
+.replace(/\|/g,"／").replace(/\s+/g," ").trim();
+}
+function anomalyCopyText(){
+var groups=anomalyGroups(computeStats());
+var lines=["【周五16:30异常清单】截至 "+fmtDateTime()+" 系统快照，以系统为准",
+"责任人 | 事项 | 期限 | 逾期天数 | 缺什么"];
+var n=0;
+groups.forEach(function(g){ g.list.forEach(function(a){ n++;
+lines.push([sanitizeCopyText(g.owner),sanitizeCopyText(a.matter),
+a.due||"未填",a.overdue?a.overdue+"天":"—",sanitizeCopyText(a.missing)].join(" | ")); }); });
+if(!n) lines.push("— | 暂无异常 | — | — | —");
+return {text:lines.join("\n"),count:n,groups:groups.length};
+}
+function copyTextToClipboard(text,done){
+function fallback(){
+var ta=document.createElement("textarea");
+ta.value=text; ta.style.position="fixed"; ta.style.opacity="0";
+document.body.appendChild(ta); ta.select();
+var ok=false;
+try{ ok=document.execCommand("copy"); }catch(e){ ok=false; }
+ta.remove(); done(ok);
+}
+if(navigator.clipboard&&navigator.clipboard.writeText)
+navigator.clipboard.writeText(text).then(function(){done(true);},fallback);
+else fallback();
+}
+function anomalyCardHtml(st){
+var groups=anomalyGroups(st);
+var total=groups.reduce(function(a,g){return a+g.list.length;},0);
+var html='<section class="card" style="margin-top:.9rem"><h3>周五 16:30 异常清单 '
++'<span class="muted small">按责任人分组，共 '+total+' 项，与面板同一统计口径</span>'
++'<span style="flex:1"></span>'
++'<button class="btn small primary" data-copy-anomaly>一键复制企业微信文本</button></h3>'
++'<p class="muted small" style="margin:.2rem 0 .4rem">复制文本头注明截至时间与「系统快照，以系统为准」，'
++'正文只含责任人、事项、期限、逾期天数、缺什么；默认不带金额、合同价、手机号。复制动作会记入审计日志。</p>';
+if(!total) return html+'<p class="muted">暂无异常。逾期、红色风险、材料预警、待复核任务会出现在这里。</p></section>';
+return html+groups.map(function(g){
+return '<h4 class="grouphead">'+esc(g.owner)+' <span class="muted small">'+g.list.length+' 项</span></h4>'
++'<div class="list">'+g.list.map(function(a){
+return '<div class="item"><span>'+pill(a.level,a.level==="预警"?"amber":a.level==="待复核"?"violet":"red")+"</span>"
++'<div class="grow">'+esc(a.matter)
++'<div class="muted small">期限 '+(a.due?esc(a.due):"未填")
++(a.overdue?' · <span style="color:var(--red)">逾期 '+a.overdue+" 天</span>":"")
++" · 缺："+esc(a.missing)+"</div></div>"
++'<button class="btn small" data-go="'+a.go+'">处理</button></div>'; }).join("")+"</div>";
+}).join("")+"</section>";
 }
 /* ============ 云同步 ============ */
 function setSync(state,text){
@@ -897,17 +1088,31 @@ return chain.then(function(){ setSync("ok","已同步到云库"); })
 .catch(function(e){ pendingOps=ops.concat(pendingOps);
 setSync("err","同步失败，待重试（"+pendingOps.length+" 项）"); });
 }
-function saveItem(it,isNew){
-it.updated_at=new Date().toISOString(); it.updated_by=myName||"";
+function saveItem(it,opts){
+opts=opts||{};
+var prev=findItem(it.id);
+it.updated_at=new Date().toISOString(); it.updated_by=opts.actor||myName||"";
 var idx=-1; items.forEach(function(x,i){ if(x.id===it.id) idx=i; });
 if(idx>=0) items[idx]=it; else items.push(it);
 queueOp({type:"upsert",item:it});
+if(!opts.noAudit&&it.kind!=="meta"){
+var action=opts.action||(!prev?"新增"
+:(it.kind==="document"&&it.data&&it.data.deleted&&!(prev.data&&prev.data.deleted)?"移入回收站"
+:(prev.data&&prev.data.deleted&&!(it.data&&it.data.deleted)?"恢复":"修改")));
+var detail=opts.detail||"";
+if(!detail&&prev&&s(prev,"status")!==s(it,"status"))
+detail="状态 "+(s(prev,"status")||"未填")+" → "+(s(it,"status")||"未填");
+addAudit(action,it,detail,opts.actor);
+}
 render();
 }
-function deleteItem(id){
+function deleteItem(id,opts){
+opts=opts||{};
+var prev=findItem(id);
 if(fillProjectId===id) fillProjectId="";
 items=items.filter(function(x){return x.id!==id;});
 queueOp({type:"delete",id:id});
+if(prev&&!opts.noAudit) addAudit(opts.action||"删除",prev,opts.detail||"",opts.actor);
 render();
 }
 function seedIfEmpty(rows){
@@ -1046,6 +1251,7 @@ st.materialAlerts.length?"alert":"good")
 +kpi(fmtMoney(st.cost.entered?st.cost.amount:null),"合同金额合计",
 "已录入 "+st.cost.entered+"/"+st.total+" 个项目","")
 +"</div>";
+html+=completenessHtml();
 html+='<div class="grid cols2" style="margin-top:.9rem">';
 html+='<section class="card"><h3>异常优先 <span class="muted small">逾期与红色风险排最前</span></h3>';
 if(!anomalies.length) html+='<p class="muted">暂无异常。逾期整改、红色风险、材料预警会出现在这里。</p>';
@@ -1062,6 +1268,7 @@ esc(s(p,"title"))+'<div class="muted small">'+esc(s(p,"project"))+
 (s(p,"detail")?" · "+esc(s(p,"detail")):"")+"</div></div>"+statusPill(s(p,"status"))+"</div>";
 }).join("")+"</div>";
 html+="</section></div>";
+html+=anomalyCardHtml(st);
 html+='<div class="grid cols2" style="margin-top:.9rem">';
 html+='<section class="card"><h3>本周安全隐患分布 <span class="muted small">只统计安全隐患，按发现日期</span></h3>'+
 '<div class="weekbars">'+weekCounts.map(function(c,i){
@@ -1075,6 +1282,8 @@ var c=byKind("inspection").filter(function(i){return s(i,"status")===x;}).length
 return '<div class="item"><div class="grow">报验整改 · '+x+'</div><b>'+c+"</b></div>"; }).join("")
 +TASK_STATUS.map(function(x){
 return '<div class="item"><div class="grow">协同任务 · '+x+'</div><b>'+st.taskCounts[x]+"</b></div>"; }).join("")
++'<div class="item"><div class="grow">任务待复核销项（已完成未复核，不算闭环）</div><b>'+st.pendingReviewTasks.length+"</b></div>"
++'<div class="item"><div class="grow">任务已复核闭环</div><b>'+st.closedTasks.length+"</b></div>"
 +"</div></section></div>";
 html+='<section class="card" style="margin-top:.9rem"><h3>项目进度</h3><div class="list">'
 +projects().map(function(p){
@@ -1100,6 +1309,7 @@ if(!fillProjectId||!findItem(fillProjectId)) fillProjectId=ps.length?ps[0].id:""
 var p=findItem(fillProjectId);
 var html=pageHead("团队填报","只填实际情况，不知道的留空（留空=未录入，不等于 0）。保存后实时同步到全员同一份面板。",
 '<button class="btn primary" data-add-project>＋ 新增项目</button>');
+html+=completenessHtml();
 html+='<section class="card"><div class="formgrid">'
 +'<div><label for="fillName">你的姓名（必填，记录填报人）</label>'+
 '<input id="fillName" value="'+esc(myName)+'" placeholder="如 张三" autocomplete="name"></div>'
@@ -1418,7 +1628,7 @@ return html;
 }
 /* ============ 任务看板 ============ */
 function viewTasks(st){
-var html=pageHead("任务看板","待办 / 进行中 / 待回复 / 已完成，逾期标红",
+var html=pageHead("任务看板","逾期红标+逾期天数，临期（3 天内到期）提示，逾期≥3 天升级给项目负责人；标完成须填完成凭证，复核后才算闭环（凭证不计入资料完整率）",
 '<button class="btn primary" data-add="task">＋ 新增任务</button>');
 html+=toolbarHtml("tasks",null);
 var f=getFilter("tasks");
@@ -1428,19 +1638,44 @@ if(f.q&&(s(t,"title")+s(t,"assignee")+s(t,"project")).toLowerCase().indexOf(f.q.
 return true; });
 html+='<div class="board">'+TASK_STATUS.map(function(col,ci){
 var list=tasks.filter(function(t){return taskStatus(t)===col;});
-return '<section class="col"><h3>'+col+' <span class="muted small">'+list.length+"</span></h3>"
+var head=col+' <span class="muted small">'+list.length
++(col==="已完成"&&st.pendingReviewTasks.length?" · 待复核 "+st.pendingReviewTasks.length:"")
++"</span>";
+return '<section class="col"><h3>'+head+"</h3>"
 +(list.length?list.map(function(t){
 var od=col!=="已完成"?overdueDays(s(t,"due")):0;
-return '<article class="taskcard"><b>'+esc(s(t,"title"))+"</b>"
+var du=daysUntil(s(t,"due"));
+var dueSoon=col!=="已完成"&&du!==null&&du>=0&&du<=2;
+var proj=projects().filter(function(x){return s(x,"name")===s(t,"project");})[0];
+var projOwner=proj?s(proj,"owner"):"";
+var closed=taskClosed(t), pending=taskPendingReview(t);
+var flags="";
+if(od) flags+=pill("逾期 "+od+" 天","red");
+if(dueSoon) flags+=pill(du===0?"临期 · 今天到期":"临期 · 还剩 "+du+" 天","amber");
+if(od>=3) flags+=pill("升级提示：请升级给项目负责人"+(projOwner?"（"+projOwner+"）":"（项目负责人未填）"),"red");
+if(closed) flags+=pill("已复核闭环","green");
+else if(pending) flags+=pill("待复核销项","violet");
+if(col==="已完成"&&!s(t,"proof")) flags+=pill("缺完成凭证","red");
+else if(s(t,"proof")) flags+=pill("有完成凭证","green");
+return '<article class="taskcard'+(od?" overdue":dueSoon?" due-soon":"")+'"><b>'+esc(s(t,"title"))+"</b>"
 +'<div class="muted small" style="margin:.3rem 0">'
 +[s(t,"project"),s(t,"assignee")?"负责人 "+s(t,"assignee"):"负责人未填",
 s(t,"priority")?"优先级 "+s(t,"priority"):"",s(t,"source")?"来源 "+s(t,"source"):"",
-s(t,"due")?"截止 "+s(t,"due"):""].filter(Boolean).join(" · ")+"</div>"
+s(t,"due")?"截止 "+s(t,"due"):"截止未填"].filter(Boolean).join(" · ")+"</div>"
 +(s(t,"acceptStd")?'<div class="small">验收：'+esc(s(t,"acceptStd"))+"</div>":"")
-+(od?'<div style="margin-top:.3rem">'+pill("逾期 "+od+" 天","red")+"</div>":"")
++(flags?'<div class="row" style="margin-top:.4rem;gap:.35rem">'+flags+"</div>":"")
++(s(t,"proof")?'<div class="small" style="margin-top:.4rem">完成凭证：'+esc(s(t,"proof"))
++(s(t,"proofLink")?' <a href="'+esc(s(t,"proofLink"))+'" target="_blank" rel="noopener">附件链接</a>':"")
++(s(t,"completedBy")?'<span class="muted"> · '+esc(s(t,"completedBy"))
++(s(t,"completedAt")?" "+esc(s(t,"completedAt")):"")+"</span>":"")+"</div>":"")
++(closed?'<div class="small muted" style="margin-top:.3rem">复核：'+esc(s(t,"reviewer"))
++" · "+esc(s(t,"reviewAt"))+"</div>":"")
 +'<div class="row" style="margin-top:.55rem">'
 +(ci>0?'<button class="btn small" data-move="'+esc(t.id)+'|-1">← '+TASK_STATUS[ci-1]+"</button>":"")
 +(ci<3?'<button class="btn small" data-move="'+esc(t.id)+'|1">'+TASK_STATUS[ci+1]+" →</button>":"")
++(col!=="已完成"?'<button class="btn small primary" data-complete-task="'+esc(t.id)+'">完成（填凭证）</button>':"")
++(pending&&s(t,"proof")?'<button class="btn small primary" data-review-task="'+esc(t.id)+'">复核销项</button>':"")
++(pending&&!s(t,"proof")?'<button class="btn small primary" data-complete-task="'+esc(t.id)+'">补完成凭证</button>':"")
 +'<button class="btn small" data-edit="'+esc(t.id)+'">编辑</button>'
 +'<button class="btn small danger" data-del="'+esc(t.id)+'">删除</button></div></article>';
 }).join(""):'<p class="faint small">暂无</p>')
@@ -1532,7 +1767,8 @@ lines.push("报验整改未闭环 "+st.openInspections.length+" 项（逾期 "+s
 "），安全隐患未闭环 "+st.openHazards.length+" 项（逾期 "+st.overdueHazards.length+
 "），材料预警 "+st.materialAlerts.length+" 项。");
 lines.push("协同任务：待办 "+st.taskCounts["待办"]+"、进行中 "+st.taskCounts["进行中"]+
-"、待回复 "+st.taskCounts["待回复"]+"、已完成 "+st.taskCounts["已完成"]+"。");
+"、待回复 "+st.taskCounts["待回复"]+"、已完成 "+st.taskCounts["已完成"]+
+"（待复核销项 "+st.pendingReviewTasks.length+"、已复核闭环 "+st.closedTasks.length+"）。");
 if(anomalies.length){ lines.push("异常优先：");
 anomalies.slice(0,8).forEach(function(a){ lines.push("· "+a.text); }); }
 else lines.push("异常优先：暂无逾期与红色风险。");
@@ -1589,28 +1825,42 @@ return '<button type="button" data-aitab="'+t[0]+'" class="'+(aiTab===t[0]?"on":
 +'<section class="card"><pre class="brief" id="aiText">'+esc(aiText)+"</pre>"
 +'<div class="row" style="margin-top:.9rem"><button class="btn primary" id="aiCopy">复制文本</button>'
 +'<button class="btn" id="aiRegen">按最新数据重新生成</button>'
-+'<button class="btn" id="aiDownload">下载 .md</button></div></section>';
++'<button class="btn" id="aiDownload">下载 .md</button>'
++(aiTab==="friday"?'<button class="btn primary" data-copy-anomaly>一键复制异常清单（企业微信）</button>':"")
++"</div></section>";
 }
 /* ============ 系统设置 ============ */
 function viewSettings(st){
 var samples=items.filter(function(i){return i.data&&i.data.sample;});
-return pageHead("系统设置","数据存于云库，全员同一份；导出可做备份，导入按记录合并")
+var sampleKinds={};
+samples.forEach(function(i){ sampleKinds[kindLabel(i.kind)]=(sampleKinds[kindLabel(i.kind)]||0)+1; });
+var sampleBreakdown=Object.keys(sampleKinds).map(function(k){
+return k+" "+sampleKinds[k]+" 条"; }).join("、");
+var audits=auditList();
+return pageHead("系统设置","数据存于云库，全员同一份；一键备份导出，导入按记录合并")
 +'<div class="grid cols2">'
 +'<section class="card"><h3>同步状态</h3><p class="small muted">'
-+"云库记录 "+items.filter(function(i){return i.kind!=="meta";}).length+" 条 · "+
++"云库记录 "+items.filter(function(i){return i.kind!=="meta"&&i.kind!=="audit";}).length+" 条 · 审计日志 "+byKind("audit").length+" 条 · "+
 (lastSync?"上次同步 "+lastSync.toLocaleString("zh-CN",{hour12:false}):"尚未同步")+
 (pendingOps.length?" · 有 "+pendingOps.length+" 项待重试":" · 无待同步项")+"</p>"
 +'<div class="row"><button class="btn" id="setSync">立即同步</button></div>'
++'<div style="margin-top:.8rem"><label for="setName">当前填报人姓名（自报，用于审计日志）</label>'
++'<input id="setName" value="'+esc(myName)+'" placeholder="如 张三" autocomplete="name"></div>'
 +'<p class="small muted" style="margin-top:.7rem">照片/文件附件 '
 +byKind("document").filter(function(d){return !isDeletedDoc(d)&&s(d,"fileUrl");}).length
 +' 个，存在云存储，资料归档页可查看、下载；删除先进回收站，永久删除才删云文件。回收站 '
 +byKind("document").filter(isDeletedDoc).length+' 项。</p>'
 +'<p class="small faint" style="margin-top:.7rem">拿到链接的人都能查看和填报，包括成本回款。链接只发团队内部。</p></section>'
-+'<section class="card"><h3>导出 / 导入</h3>'
-+'<div class="row"><button class="btn primary" id="exportBtn">导出全部数据（JSON）</button>'
++'<section class="card"><h3>一键备份导出 / 导入</h3>'
++'<div class="row"><button class="btn primary" id="exportBtn">一键下载备份 JSON</button>'
 +'<label class="btn" style="margin:0">导入合并<input type="file" id="importFile" accept=".json,application/json" hidden></label></div>'
-+'<p class="small muted" style="margin-top:.7rem">导入前会显示条数，确认后按记录 ID 合并写入云库，同 ID 以导入文件为准。</p>'
-+(samples.length?'<div class="row" style="margin-top:.6rem"><button class="btn danger" id="clearSamples">清除示例数据（'+samples.length+' 条）</button></div>':"")
++'<p class="small muted" style="margin-top:.7rem">备份含 schema_version、导出时间、全部数据与附件清单（名称/项目/大小/链接/哈希），不含任何密钥。'
++'导入前会显示条数，确认后按记录 ID 合并写入云库，同 ID 以导入文件为准。</p>'
++(samples.length
+?'<div class="notice" style="margin:.7rem 0 0">示例数据共 <b>'+samples.length+'</b> 条（'+esc(sampleBreakdown)+'），不会自动删除。'
++'清除前请确认真实数据已录入，建议先下载一份备份。'
++'<div class="row" style="margin-top:.55rem"><button class="btn danger" id="clearSamples">清除示例数据（'+samples.length+' 条）</button></div></div>'
+:'<p class="small muted" style="margin-top:.7rem">示例数据：0 条。</p>')
 +"</section>"
 +'<section class="card"><h3>团队成员</h3>'
 +(byKind("member").length?'<div class="list">'+byKind("member").map(function(m){
@@ -1626,8 +1876,39 @@ return '<div class="item"><div class="grow"><b>'+esc(s(m,"name"))+'</b> <span cl
 +"<li>周节点达成只按里程碑计划日期算，本周无到期节点显示 —。</li>"
 +"<li>安全隐患分布只统计安全隐患，不含报验整改。</li>"
 +"<li>阶段待核对项目的缺失资料为默认清单估算，只提示，不触发预警。</li>"
-+"<li>首页、项目卡、台账、AI 周报共用同一套统计。</li></ul></section>"
-+"</div>";
++"<li>首页、项目卡、台账、AI 周报共用同一套统计。</li>"
++"<li>任务复核销项后才算闭环；完成凭证不计入资料完整率。</li></ul></section>"
++"</div>"
++'<section class="card" style="margin-top:.9rem"><h3>操作审计日志 '
++'<span class="muted small">最近 '+Math.min(audits.length,50)+' 条 / 共 '+audits.length+' 条，云端同步</span></h3>'
++'<p class="muted small" style="margin:.2rem 0 .5rem">所有增删改、复制异常清单、备份导出都会记录谁、何时、对哪类哪条做了什么。'
++'免登录下姓名为填报人自报，仅供追溯，不能作为身份认证；未填姓名记为「未填写姓名」。</p>'
++(audits.length
+?'<div class="list">'+audits.slice(0,50).map(function(a){
+var at=String(s(a,"at")||a.updated_at||"").slice(0,16).replace("T"," ");
+return '<div class="item"><div class="grow"><div class="row"><b>'+esc(s(a,"actor")||"未填写姓名")+"</b>"
++pill(s(a,"action")||"操作",s(a,"action")==="删除"||s(a,"action")==="永久删除"||s(a,"action")==="清除示例"?"red":"blue")
++'<span class="muted small">'+esc(at)+"</span></div>"
++'<div class="muted small">'+esc(s(a,"targetLabel")||kindLabel(s(a,"targetKind")))
++"「"+esc(s(a,"targetTitle")||"未命名")+"」"
++(s(a,"detail")?" · "+esc(s(a,"detail")):"")+"</div></div></div>"; }).join("")+"</div>"
+:'<p class="muted">暂无审计记录。从现在起的增删改会自动记录并同步到云库。</p>')
++"</section>";
+}
+function buildBackup(){
+var counts={};
+items.forEach(function(i){ counts[i.kind]=(counts[i.kind]||0)+1; });
+var attachments=byKind("document").filter(function(d){
+return s(d,"fileUrl")||s(d,"filePath"); }).map(function(d){
+return {name:s(d,"fileName")||s(d,"title"),project:s(d,"project"),
+category:s(d,"category"),
+size:hasNum(d,"fileSize")?Number(d.data.fileSize):null,
+url:s(d,"fileUrl"),path:s(d,"filePath"),hash:s(d,"hash")||"",
+deleted:isDeletedDoc(d),uploader:s(d,"uploader")||""}; });
+return {schema_version:1,app:"团队工程管理工作台",
+exported_at:new Date().toISOString(),
+exported_by:myName||"未填写姓名",
+counts:counts,items:items.slice(),attachments:attachments};
 }
 function download(name,text,type){
 var a=document.createElement("a");
@@ -1653,7 +1934,9 @@ review:{date:TODAY},stock:{type:"入库",date:TODAY},material:{},member:{}};
 var vals=Object.assign({},defaults[kind]||{},preset||{},it?it.data:{});
 var html='<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'
 +"<h2>"+(it?"编辑":"新增")+def.title+"</h2>"
-+'<div class="formgrid">'+def.fields.map(function(f){
++'<div class="formgrid"><div class="full"><label for="e_actor">你的姓名（必填，自报，用于审计日志）</label>'
++'<input id="e_actor" value="'+esc(myName)+'" placeholder="如 张三" autocomplete="name"></div>'
++def.fields.map(function(f){
 var v=vals[f.key]==null?"":vals[f.key];
 if(f.type==="project"){
 return '<div><label for="e_'+f.key+'">'+esc(f.label)+(f.required?" *":"")+'</label>'+
@@ -1680,6 +1963,10 @@ document.getElementById("editorCancel").addEventListener("click",closeEditor);
 document.getElementById("modalBack").addEventListener("click",function(e){
 if(e.target.id==="modalBack") closeEditor(); });
 document.getElementById("editorSave").addEventListener("click",function(){
+var actorEl=document.getElementById("e_actor");
+var actor=actorEl?actorEl.value.trim():"";
+if(!actor){ toast("请先填你的姓名（自报，用于审计日志）"); if(actorEl) actorEl.focus(); return; }
+myName=actor;
 var data=it?Object.assign({},it.data):{};
 for(var i=0;i<def.fields.length;i++){
 var f=def.fields[i], el=document.getElementById("e_"+f.key), v=el?el.value.trim():"";
@@ -1694,22 +1981,39 @@ if(data.progress!==null&&data.progress!==undefined&&
 (data.progress<0||data.progress>100)){
 toast("完成率请填 0–100 的数字，或留空"); return; }
 }
+if(editingKind==="task"){
+if(data.status==="已完成"&&!String(data.proof||"").trim()){
+toast("标完成须填写完成凭证（文字说明，可附附件链接）");
+var pf=document.getElementById("e_proof"); if(pf) pf.focus(); return; }
+if(data.reviewAt&&!String(data.reviewer||"").trim()){
+toast("填了复核时间须同时填复核人");
+var rv=document.getElementById("e_reviewer"); if(rv) rv.focus(); return; }
+if(data.status==="已完成"&&data.reviewer&&!data.reviewAt) data.reviewAt=fmtDateTime();
+if(data.status==="已完成"&&!data.completedBy) data.completedBy=actor;
+if(data.status==="已完成"&&!data.completedAt) data.completedAt=fmtDateTime();
+}
 var item={id:editingId||uid(editingKind),kind:editingKind,data:data};
-closeEditor(); saveItem(item); toast("已保存，正在同步到云库");
+closeEditor(); saveItem(item,{actor:actor}); toast("已保存，正在同步到云库");
 });
 }
 function closeEditor(){ document.getElementById("modalRoot").innerHTML=""; editingId=null; }
-function confirmModal(title,body,okText,onOk,onCancel){
+function confirmModal(title,body,okText,onOk,onCancel,askName){
 document.getElementById("modalRoot").innerHTML=
 '<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'
 +"<h2>"+esc(title)+'</h2><p class="muted">'+esc(body).replace(/\n/g,"<br>")+"</p>"
++(askName?'<div style="margin-top:.8rem"><label for="confirmName">你的姓名（自报，用于审计日志）</label>'
++'<input id="confirmName" value="'+esc(myName)+'" placeholder="如 张三" autocomplete="name"></div>':"")
 +'<div class="actions"><button class="btn danger" id="confirmOk" style="flex:1">'+esc(okText)+"</button>"
 +'<button class="btn" id="confirmCancel">取消</button></div></div></div>';
 document.getElementById("confirmCancel").addEventListener("click",function(){
 closeEditor(); if(onCancel) onCancel(); });
 document.getElementById("modalBack").addEventListener("click",function(e){
 if(e.target.id==="modalBack"){ closeEditor(); if(onCancel) onCancel(); } });
-document.getElementById("confirmOk").addEventListener("click",function(){ closeEditor(); onOk(); });
+document.getElementById("confirmOk").addEventListener("click",function(){
+var nameEl=document.getElementById("confirmName");
+var name=nameEl?nameEl.value.trim():"";
+if(name) myName=name;
+closeEditor(); onOk(name||myName||""); });
 }
 /* ============ 新增项目 / 项目详情 / 删除项目 ============ */
 function projectNameTaken(name,exceptId){
@@ -1738,6 +2042,8 @@ document.getElementById("modalRoot").innerHTML=
 +"<h2>新增项目</h2>"
 +'<p class="modal-sub">保存后写入云库，并出现在团队填报和各台账的项目下拉里。不知道的留空，留空=未录入。</p>'
 +'<div class="formgrid">'
++'<div class="full"><label for="np_actor">你的姓名（必填，自报，用于审计日志）</label>'
++'<input id="np_actor" value="'+esc(myName)+'" placeholder="如 张三" autocomplete="name"></div>'
 +inp("np_name","项目名称 *","text","如 MusicTribe二层改造",true)
 +sel("np_stage","阶段",PROJECT_STAGES,"待核对")
 +inp("np_owner","负责人","text","")
@@ -1759,6 +2065,10 @@ document.getElementById("modalBack").addEventListener("click",function(e){
 if(e.target.id==="modalBack") closeEditor(); });
 document.getElementById("npSave").addEventListener("click",function(){
 function v(id){ var el=document.getElementById(id); return el?el.value.trim():""; }
+var actor=v("np_actor");
+if(!actor){ toast("请先填你的姓名（自报，用于审计日志）");
+document.getElementById("np_actor").focus(); return; }
+myName=actor;
 var name=v("np_name");
 if(!name){ toast("请填写项目名称"); nameEl.focus(); return; }
 if(projectNameTaken(name,null)){ toast("已有同名项目「"+name+"」，请换个名称"); nameEl.focus(); return; }
@@ -1775,7 +2085,7 @@ location:"", amount:null, received:null, cost:null,
 startDate:"", endDate:"", riskLevel:"", risk:"", riskOwner:"",
 riskClose:"", verifyItems:"", path:"" }};
 fillProjectId=item.id;
-closeEditor(); saveItem(item);
+closeEditor(); saveItem(item,{actor:actor});
 toast("项目「"+name+"」已新增，正在同步到云库");
 });
 }
@@ -1835,7 +2145,71 @@ confirmModal("删除项目",
 "确定删除项目「"+name+"」？\n删除会同步到云库，全员都看不到这个项目，总览与各页统计会自动更新。"
 +(rel?"\n另有 "+rel+" 条关联记录（任务、资料、日志等）不会自动删除，会保留在各自台账里。":""),
 "确认删除项目",
-function(){ deleteItem(p.id); toast("项目「"+name+"」已删除，正在同步到云库"); });
+function(actor){ deleteItem(p.id,{actor:actor}); toast("项目「"+name+"」已删除，正在同步到云库"); },
+null,true);
+}
+/* ============ 任务督办：完成凭证 / 复核销项 ============ */
+function openCompleteTask(id){
+var tk=findItem(id); if(!tk||tk.kind!=="task") return;
+document.getElementById("modalRoot").innerHTML=
+'<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true" aria-label="填写完成凭证">'
++"<h2>完成任务 · 填完成凭证</h2>"
++'<p class="modal-sub">「'+esc(s(tk,"title"))+'」标完成后进入待复核，复核人复核后才算闭环。完成凭证不计入资料完整率。</p>'
++'<div class="formgrid">'
++'<div class="full"><label for="ct_name">完成人姓名（必填，自报）</label>'
++'<input id="ct_name" value="'+esc(myName||s(tk,"completedBy"))+'" placeholder="如 张三" autocomplete="name"></div>'
++'<div class="full"><label for="ct_proof">完成凭证（必填，文字说明）</label>'
++'<textarea id="ct_proof" placeholder="如 已浇筑完成，监理已签字确认">'+esc(s(tk,"proof"))+"</textarea></div>"
++'<div class="full"><label for="ct_link">附件链接（可选）</label>'
++'<input id="ct_link" value="'+esc(s(tk,"proofLink"))+'" placeholder="粘贴照片/文件链接"></div>'
++"</div>"
++'<div class="actions"><button class="btn primary" id="ctSave" style="flex:1">提交凭证并标完成</button>'
++'<button class="btn" id="ctCancel">取消</button></div></div></div>';
+document.getElementById("ctCancel").addEventListener("click",closeEditor);
+document.getElementById("modalBack").addEventListener("click",function(e){
+if(e.target.id==="modalBack") closeEditor(); });
+document.getElementById("ctSave").addEventListener("click",function(){
+var name=document.getElementById("ct_name").value.trim();
+var proof=document.getElementById("ct_proof").value.trim();
+var link=document.getElementById("ct_link").value.trim();
+if(!name){ toast("请填完成人姓名"); document.getElementById("ct_name").focus(); return; }
+if(!proof){ toast("请填写完成凭证（文字说明）"); document.getElementById("ct_proof").focus(); return; }
+myName=name;
+closeEditor();
+saveItem({id:tk.id,kind:"task",data:Object.assign({},tk.data,{
+status:"已完成",proof:proof,proofLink:link,
+completedBy:name,completedAt:fmtDateTime()})},
+{actor:name,action:"完成任务（填凭证）",detail:"待复核销项"});
+toast("已标完成，等待复核销项");
+});
+}
+function openReviewTask(id){
+var tk=findItem(id); if(!tk||tk.kind!=="task") return;
+if(!s(tk,"proof")){ toast("先补完成凭证，再复核销项"); openCompleteTask(id); return; }
+document.getElementById("modalRoot").innerHTML=
+'<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true" aria-label="复核销项">'
++"<h2>复核销项</h2>"
++'<p class="modal-sub">「'+esc(s(tk,"title"))+'」完成凭证：'+esc(s(tk,"proof"))
++(s(tk,"completedBy")?"（"+esc(s(tk,"completedBy"))+"）":"")
++'。复核后记录复核人与复核时间，任务才算闭环。</p>'
++'<div class="formgrid"><div class="full"><label for="rv_name">复核人姓名（必填，自报）</label>'
++'<input id="rv_name" value="'+esc(s(tk,"reviewer")||myName)+'" placeholder="如 李四" autocomplete="name"></div></div>'
++'<div class="actions"><button class="btn primary" id="rvSave" style="flex:1">确认复核销项</button>'
++'<button class="btn" id="rvCancel">取消</button></div></div></div>';
+document.getElementById("rvCancel").addEventListener("click",closeEditor);
+document.getElementById("modalBack").addEventListener("click",function(e){
+if(e.target.id==="modalBack") closeEditor(); });
+document.getElementById("rvSave").addEventListener("click",function(){
+var name=document.getElementById("rv_name").value.trim();
+if(!name){ toast("请填复核人姓名"); document.getElementById("rv_name").focus(); return; }
+myName=name;
+var at=fmtDateTime();
+closeEditor();
+saveItem({id:tk.id,kind:"task",data:Object.assign({},tk.data,{
+reviewer:name,reviewAt:at})},
+{actor:name,action:"复核销项",detail:"复核人 "+name+" · "+at});
+toast("已复核销项，任务闭环");
+});
 }
 /* ============ 事件绑定 ============ */
 function bindPage(){
@@ -1885,13 +2259,39 @@ aiText=genBrief(window.__stats,aiTab); render(); });
 var aiDl=document.getElementById("aiDownload");
 if(aiDl) aiDl.addEventListener("click",function(){
 download("工程工作台-"+aiTab+"-"+TODAY+".md",aiText,"text/markdown"); });
+document.querySelectorAll("[data-copy-anomaly]").forEach(function(btn){
+btn.addEventListener("click",function(){
+var r=anomalyCopyText();
+copyTextToClipboard(r.text,function(ok){
+addAudit("复制异常清单",{id:"",kind:"anomaly",data:{title:"周五16:30异常清单"}},
+"共 "+r.count+" 项 / "+r.groups+" 个责任人分组"+(ok?"":"（剪贴板失败）"));
+if(ok) toast("异常清单已复制，可粘贴到企业微信（已记入审计）");
+else{
+document.getElementById("modalRoot").innerHTML=
+'<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'
++"<h2>异常清单文本</h2><p class=\"modal-sub\">自动复制失败，请长按/全选手动复制。</p>"
++'<pre class="brief">'+esc(r.text)+"</pre>"
++'<div class="actions"><button class="btn primary" id="anomalyTextClose" style="flex:1">关闭</button></div></div></div>';
+document.getElementById("anomalyTextClose").addEventListener("click",closeEditor);
+document.getElementById("modalBack").addEventListener("click",function(e){
+if(e.target.id==="modalBack") closeEditor(); });
+}
+});
+}); });
+var setName=document.getElementById("setName");
+if(setName) setName.addEventListener("input",function(){ myName=setName.value.trim(); });
 var setSyncBtn=document.getElementById("setSync");
 if(setSyncBtn) setSyncBtn.addEventListener("click",function(){ loadCloud(true); });
 var exp=document.getElementById("exportBtn");
 if(exp) exp.addEventListener("click",function(){
-download("工程工作台备份-"+TODAY+".json",JSON.stringify(
-{exportedAt:new Date().toISOString(),items:items.filter(function(i){return i.kind!=="meta";})},null,2));
-toast("已导出备份文件"); });
+var backup=buildBackup();
+download("工程工作台备份-"+TODAY+".json",JSON.stringify(backup,null,2));
+addAudit("导出备份",{id:"",kind:"backup",data:{title:"一键备份 JSON"}},
+"schema_version "+backup.schema_version+" · 数据 "+backup.items.length+
+" 条 · 附件 "+backup.attachments.length+" 个");
+toast("备份已下载（不含密钥，已记入审计）");
+render();
+});
 var imp=document.getElementById("importFile");
 if(imp) imp.addEventListener("change",function(){
 var file=imp.files[0]; if(!file) return;
@@ -1901,30 +2301,45 @@ var list=Array.isArray(parsed)?parsed:parsed.items;
 if(!Array.isArray(list)) throw new Error("文件格式不对");
 list=list.filter(function(i){return i&&i.id&&i.kind&&i.data;});
 confirmModal("导入合并", "文件中有 "+list.length+" 条记录，将按 ID 合并写入云库，同 ID 以导入文件为准。继续？",
-"确认导入",function(){
+"确认导入",function(actor){ if(actor) myName=actor;
 list.forEach(function(i){
 var idx=-1; items.forEach(function(x,j){ if(x.id===i.id) idx=j; });
 var item={id:i.id,kind:i.kind,data:i.data,updated_at:new Date().toISOString(),updated_by:myName||""};
 if(idx>=0) items[idx]=item; else items.push(item);
 pendingOps.push({type:"upsert",item:item});
 });
+addAudit("导入合并",{id:"",kind:"import",data:{title:"导入合并"}},
+"导入 "+list.length+" 条记录");
 flushOps().then(function(){ render(); toast("导入完成，已同步到云库"); });
 render();
-});
+},null,true);
 }).catch(function(e){ toast("导入失败："+e.message); });
 imp.value="";
 });
 var clr=document.getElementById("clearSamples");
 if(clr) clr.addEventListener("click",function(){
 var samples=items.filter(function(i){return i.data&&i.data.sample;});
-confirmModal("清除示例数据","将删除 "+samples.length+" 条带「示例」标记的记录，真实项目不受影响。",
-"确认清除",function(){ samples.forEach(function(i){ deleteItem(i.id); }); toast("示例数据已清除"); });
+var kinds={};
+samples.forEach(function(i){ kinds[kindLabel(i.kind)]=(kinds[kindLabel(i.kind)]||0)+1; });
+var breakdown=Object.keys(kinds).map(function(k){return k+" "+kinds[k]+" 条";}).join("、");
+confirmModal("清除示例数据",
+"将删除 "+samples.length+" 条带「示例」标记的记录（"+breakdown+"）。\n"
++"影响：删除会同步到云库，全员都看不到这些示例，总览与各台账统计随之变化，且无法恢复；"
++"8 个真实项目与真实填报不受影响。\n建议先点「一键下载备份 JSON」留一份备份，再清除。",
+"确认清除 "+samples.length+" 条示例",
+function(actor){
+samples.forEach(function(i){
+deleteItem(i.id,{actor:actor,action:"清除示例"}); });
+toast("示例数据已清除（"+samples.length+" 条，已记入审计）");
+},null,true);
 });
 }
 document.addEventListener("click",function(e){
-var t=e.target.closest("[data-go],[data-add],[data-add-project],[data-detail],[data-del-project],[data-edit],[data-del],[data-fill],[data-move],[data-aitab],[data-stockin],[data-stockout],[data-view-file],[data-retry-job],[data-clear-jobs],[data-restore-doc],[data-purge-doc]");
+var t=e.target.closest("[data-go],[data-add],[data-add-project],[data-detail],[data-del-project],[data-edit],[data-del],[data-fill],[data-move],[data-aitab],[data-stockin],[data-stockout],[data-view-file],[data-retry-job],[data-clear-jobs],[data-restore-doc],[data-purge-doc],[data-complete-task],[data-review-task]");
 if(!t) return;
-if(t.hasAttribute("data-view-file")) openLightbox(t.getAttribute("data-view-file"));
+if(t.hasAttribute("data-complete-task")) openCompleteTask(t.getAttribute("data-complete-task"));
+else if(t.hasAttribute("data-review-task")) openReviewTask(t.getAttribute("data-review-task"));
+else if(t.hasAttribute("data-view-file")) openLightbox(t.getAttribute("data-view-file"));
 else if(t.hasAttribute("data-retry-job")){
 var job=uploadJobs.filter(function(j){return j.id===t.getAttribute("data-retry-job");})[0];
 if(job&&job.file){ job.status="waiting"; job.progress=0; job.error="";
@@ -1945,13 +2360,14 @@ var pd=findItem(t.getAttribute("data-purge-doc")); if(!pd) return;
 var plabel=s(pd,"fileName")||s(pd,"title")||"该附件";
 confirmModal("永久删除",
 "确定永久删除「"+plabel+"」？\n云端文件和归档记录会一起删除、释放容量，全员都看不到，无法恢复。",
-"确认永久删除",function(){
-var done=function(){ deleteItem(pd.id); toast("已永久删除，容量已释放"); };
+"确认永久删除",function(actor){
+var done=function(){ deleteItem(pd.id,{actor:actor,action:"永久删除"});
+toast("已永久删除，容量已释放"); };
 if(s(pd,"filePath"))
 deleteCloudFile(s(pd,"filePath")).then(done).catch(function(){
 toast("云端文件删除失败，记录保留在回收站，可稍后重试"); });
 else done();
-});
+},null,true);
 }
 else if(t.hasAttribute("data-go")) go(t.getAttribute("data-go"));
 else if(t.hasAttribute("data-add-project")) openNewProject();
@@ -1966,16 +2382,17 @@ if(d.kind==="project"){ confirmDeleteProject(d.id); return; }
 var label=s(d,"name")||s(d,"title")||s(d,"drawing")||FIELD_DEFS[d.kind].title;
 if(d.kind==="document"){
 confirmModal("删除资料","确定删除「"+label+"」？\n会先移入回收站（云文件保留、仍占容量），可在资料归档页底部恢复；永久删除才真正删云文件。",
-"移入回收站",function(){
+"移入回收站",function(actor){
 saveItem({id:d.id,kind:d.kind,data:Object.assign({},d.data,{
 deleted:true,deletedAt:new Date().toISOString(),
-deletedBy:myName||"未填写姓名"})});
+deletedBy:actor||myName||"未填写姓名"})},{actor:actor});
 toast("已移入回收站，可在资料归档页恢复");
-});
+},null,true);
 return;
 }
 confirmModal("删除记录","确定删除「"+label+"」？删除会同步到云库，全员都看不到。",
-"确认删除",function(){ deleteItem(d.id); toast("已删除并同步"); });
+"确认删除",function(actor){ deleteItem(d.id,{actor:actor}); toast("已删除并同步"); },
+null,true);
 }
 else if(t.hasAttribute("data-fill")){ closeEditor(); fillProjectId=t.getAttribute("data-fill"); go("fill"); }
 else if(t.hasAttribute("data-move")){
@@ -1983,7 +2400,11 @@ var parts=t.getAttribute("data-move").split("|"), task=findItem(parts[0]);
 if(!task) return;
 var idx=TASK_STATUS.indexOf(taskStatus(task))+Number(parts[1]);
 idx=Math.max(0,Math.min(3,idx));
-saveItem({id:task.id,kind:"task",data:Object.assign({},task.data,{status:TASK_STATUS[idx]})});
+if(TASK_STATUS[idx]==="已完成"&&!s(task,"proof")){ openCompleteTask(task.id); return; }
+var nd=Object.assign({},task.data,{status:TASK_STATUS[idx]});
+if(TASK_STATUS[idx]!=="已完成"&&taskStatus(task)==="已完成"){
+nd.reviewAt=""; nd.reviewer=""; }
+saveItem({id:task.id,kind:"task",data:nd});
 }
 else if(t.hasAttribute("data-aitab")){
 aiTab=t.getAttribute("data-aitab"); aiText=genBrief(window.__stats,aiTab); render(); }
