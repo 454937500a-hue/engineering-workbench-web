@@ -128,6 +128,8 @@ border-radius:12px;padding:1rem;font-family:inherit;font-size:.92rem;margin:0}
 .tabs button{background:var(--panel);border:1px solid var(--line2);color:var(--dim);border-radius:99px;padding:.42rem .95rem}
 .tabs button.on{color:#1a1204;background:var(--accent);border-color:var(--accent);font-weight:700}
 label.btn{cursor:pointer}
+.checkline{display:inline-flex;align-items:center;gap:.45rem;color:var(--dim);font-size:.88rem;cursor:pointer;margin:0}
+.checkline input{width:auto;min-height:auto;accent-color:var(--accent)}
 .uploadbox{border:1.5px dashed var(--line2);border-radius:var(--radius);padding:1rem;background:var(--panel)}
 .uploadbox.drag{border-color:var(--accent);background:var(--accent-dim)}
 .job{padding:.55rem 0;border-bottom:1px solid var(--line)}
@@ -180,8 +182,12 @@ var SB_KEY = "sb_publishable_50smDwi4UbV_nfjgZcWwVg_h86au5MG";
 var REST = SB_URL + "/rest/v1/workbench_items";
 var STORAGE = SB_URL + "/storage/v1/object/workbench-files";
 var STORAGE_PUBLIC = SB_URL + "/storage/v1/object/public/workbench-files";
-var UPLOAD_ACCEPT = "image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.dwg,.dxf,.zip,.rar,.txt,.csv";
+var UPLOAD_ACCEPT = "image/jpeg,image/png,image/gif,image/webp,image/bmp,image/heic,image/heif,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.dwg,.zip,.rar,.txt";
 var MAX_FILE_SIZE = 50 * 1024 * 1024;
+var STORAGE_LIMIT = 1024 * 1024 * 1024; /* 免费额度 1GB */
+var ALLOWED_EXTS = ["jpg","jpeg","png","gif","webp","bmp","heic","heif","pdf","doc","docx","xls","xlsx","ppt","pptx","dwg","zip","rar","txt"];
+var IMAGE_EXTS = ["jpg","jpeg","png","gif","webp","bmp","heic","heif"];
+var SENSITIVE_WORDS = ["合同","报价","结算"];
 function sbHeaders(extra){
 var h = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" };
 if (extra) for (var k in extra) h[k] = extra[k];
@@ -404,12 +410,14 @@ function missingDocs(p){
 var stage=s(p,"stage"), known=!!EXPECTED_DOCS[stage];
 var expected=EXPECTED_DOCS[stage]||["图纸与设计变更","技术交底记录"];
 var have={}; byKind("document").forEach(function(d){
-if(s(d,"project")===s(p,"name")) have[s(d,"category")]=1; });
+/* 按应交清单项计算（同类多附件只算一项），附件仅作证据；回收站里的不算已交 */
+if(!(d.data&&d.data.deleted)&&s(d,"project")===s(p,"name")) have[s(d,"category")]=1; });
 return { list:expected.filter(function(c){return !have[c];}), estimate:!known };
 }
 /* ============ 照片 / 文件附件（Supabase Storage） ============ */
 var uploadJobs = [], uploading = false;
 var upDocProject = "", upDocCategory = "自动分类";
+var fillOriginalPhoto = false, docOriginalPhoto = false;
 function fmtSize(bytes){
 var b = Number(bytes) || 0;
 if (b < 1024) return b + " B";
@@ -428,16 +436,64 @@ return ["jpg","jpeg","png","gif","webp","bmp","heic","heif"].indexOf(fileExt(s(d
 function encodePath(path){
 return String(path).split("/").map(encodeURIComponent).join("/");
 }
+function isDeletedDoc(d){ return !!(d && d.data && d.data.deleted); }
 function attachmentsOf(projectName){
 return byKind("document").filter(function(d){
-return s(d, "fileUrl") && s(d, "project") === projectName;
+return !isDeletedDoc(d) && s(d, "fileUrl") && s(d, "project") === projectName;
 }).sort(function(a, b){
 return String(b.updated_at || "").localeCompare(String(a.updated_at || "")); });
+}
+function storageUsage(){
+var active=0, trash=0, activeCount=0, trashCount=0;
+byKind("document").forEach(function(d){
+if(!s(d,"fileUrl")&&!s(d,"filePath")) return;
+var size=hasNum(d,"fileSize")?Number(d.data.fileSize):0;
+if(isDeletedDoc(d)){ trash+=size; trashCount++; }
+else { active+=size; activeCount++; }
+});
+var total=active+trash;
+return {active:active,trash:trash,total:total,activeCount:activeCount,trashCount:trashCount,
+pct:STORAGE_LIMIT?total/STORAGE_LIMIT*100:0};
+}
+function capacityHtml(){
+var u=storageUsage(), pct=u.pct;
+var color=pct>=95?"var(--red)":pct>=85?"#ff8c42":pct>=70?"var(--warn)":"var(--green)";
+var warn=pct>=95?"容量已达 95%，请立即清理回收站或大文件"
+:pct>=85?"容量已达 85%，请尽快清理":pct>=70?"容量已达 70%，注意控制原图上传":"";
+return '<section class="card" style="margin-bottom:.9rem"><h3>云存储容量</h3>'
++'<div class="row" style="justify-content:space-between"><span>已用 <b>'+fmtSize(u.total)+'</b> / 1GB</span>'
++'<b style="color:'+color+'">'+pct.toFixed(pct<1?2:1)+'%</b></div>'
++'<div class="bar" style="margin:.55rem 0"><i style="width:'+Math.min(100,pct)+'%;background:'+color+'"></i></div>'
++'<div class="muted small">有效附件 '+u.activeCount+' 个（'+fmtSize(u.active)+'）· 回收站 '+u.trashCount+
+' 个（'+fmtSize(u.trash)+'，仍占空间，永久删除后才释放）</div>'
++(warn?'<div class="small" style="color:'+color+';margin-top:.4rem">'+warn+'</div>':"")
++"</section>";
+}
+function recycleHtml(){
+var list=byKind("document").filter(isDeletedDoc).sort(function(a,b){
+return String(s(b,"deletedAt")).localeCompare(String(s(a,"deletedAt"))); });
+var html='<section class="card" style="margin-top:.9rem"><h3>回收站 <span class="muted small">'+list.length+
+' 项 · 删除先到这里，恢复后重新出现在资料列表；永久删除才删云文件、释放容量</span></h3>';
+if(!list.length) return html+'<p class="muted small" style="margin:.4rem 0 0">回收站为空。</p></section>';
+return html+'<div class="list">'+list.map(function(d){
+var fname=s(d,"fileName")||s(d,"title");
+var media=s(d,"fileUrl")&&isImageDoc(d)
+? '<img class="thumb" src="'+esc(s(d,"fileUrl"))+'" alt="'+esc(fname)+'" loading="lazy" data-view-file="'+esc(d.id)+'">'
+: '<span class="filebadge">'+esc(fileExt(fname)||"资料")+"</span>";
+return '<div class="item">'+media+'<div class="grow"><b>'+esc(fname)+"</b>"
++'<div class="muted small">'+[s(d,"category"),s(d,"project"),
+hasNum(d,"fileSize")?fmtSize(d.data.fileSize):"",
+s(d,"deletedBy")?"删除人 "+s(d,"deletedBy"):"",
+s(d,"deletedAt")?"删除于 "+String(s(d,"deletedAt")).slice(0,16).replace("T"," "):""]
+.filter(Boolean).map(esc).join(" · ")+"</div></div>"
++'<div class="row"><button class="btn small primary" data-restore-doc="'+esc(d.id)+'">恢复</button>'
++'<button class="btn small danger" data-purge-doc="'+esc(d.id)+'">永久删除</button></div></div>';
+}).join("")+"</div></section>";
 }
 function autoCategory(file){
 if ((file.type || "").indexOf("image/") === 0) return "照片";
 var ext = fileExt(file.name);
-if (ext === "dwg" || ext === "dxf") return "图纸与设计变更";
+if (ext === "dwg") return "图纸与设计变更";
 return "其他资料";
 }
 function attachGridHtml(list){
@@ -456,26 +512,29 @@ return "<figure>" + media + "<figcaption>" + esc(name) +
 }
 function uploadJobsHtml(){
 if (!uploadJobs.length) return "";
-var done = uploadJobs.some(function(j){ return j.status === "done"; });
+var done = uploadJobs.some(function(j){ return j.status === "done" || j.status === "skipped"; });
 return '<div style="margin-top:.8rem">' + uploadJobs.map(function(j){
 var state = j.status === "done" ? pill("已上传并归档", "green")
+: j.status === "skipped" ? pill("已跳过", "amber")
 : j.status === "error" ? pill("失败", "red")
 : j.status === "uploading" ? pill("上传中 " + j.progress + "%", "amber")
+: j.status === "preparing" ? pill("处理中", "amber")
 : pill("等待中");
 return '<div class="job"><div class="row"><div class="grow" style="flex:1;min-width:0">' +
 "<b>" + esc(j.name) + '</b> <span class="muted small">' + fmtSize(j.size) +
 (j.projectName ? " · " + esc(j.projectName) : "") + "</span>" +
+(j.note ? '<div class="small muted">' + esc(j.note) + "</div>" : "") +
 (j.status === "error" && j.error
 ? '<div class="small" style="color:var(--red)">' + esc(j.error) + "</div>" : "") +
 "</div>" + state +
-(j.status === "error"
+(j.status === "error" && j.retryable
 ? '<button type="button" class="btn small" data-retry-job="' + esc(j.id) + '">重试</button>' : "") +
 "</div>" +
 (j.status === "uploading" || j.status === "waiting"
 ? '<div class="bar"><i style="width:' + j.progress + '%"></i></div>' : "") +
 "</div>";
 }).join("") +
-(done ? '<div class="row" style="margin-top:.5rem"><button type="button" class="btn small" data-clear-jobs>清除已完成</button></div>' : "") +
+(done ? '<div class="row" style="margin-top:.5rem"><button type="button" class="btn small" data-clear-jobs>清除已完成/已跳过</button></div>' : "") +
 "</div>";
 }
 function updateUploadJobsDom(){
@@ -490,22 +549,142 @@ var base = String(name || "file").replace(/\.[^.]*$/, "")
 if (!base) base = "file";
 return base + (ext ? "." + ext.replace(/[^a-z0-9]/g, "") : "");
 }
-function startUploads(files, ctx){
+function isAllowedFile(file){
+var ext=fileExt(file.name);
+if(ALLOWED_EXTS.indexOf(ext)>=0) return true;
+if(!ext && /^(image\/(jpeg|png|gif|webp|bmp|heic|heif)|application\/pdf|text\/plain)$/.test(file.type||"")) return true;
+return false;
+}
+function isImageFile(file){
+return (file.type||"").indexOf("image/")===0 || IMAGE_EXTS.indexOf(fileExt(file.name))>=0;
+}
+function isSensitive(file,category){
+var hay=String(file.name||"")+" "+String(category||"");
+return SENSITIVE_WORDS.some(function(w){ return hay.indexOf(w)>=0; });
+}
+function sha256Hex(file){
+if(!window.crypto||!crypto.subtle||!file.arrayBuffer) return Promise.resolve("");
+return file.arrayBuffer().then(function(buf){ return crypto.subtle.digest("SHA-256",buf); })
+.then(function(digest){
+return Array.prototype.map.call(new Uint8Array(digest),function(b){
+return ("0"+b.toString(16)).slice(-2); }).join("");
+}).catch(function(){ return ""; });
+}
+function canvasBlob(canvas,quality){
+return new Promise(function(resolve){
+if(canvas.toBlob) canvas.toBlob(resolve,"image/jpeg",quality);
+else resolve(null);
+});
+}
+/* 照片压缩：长边≤1920、JPEG 0.8 起，目标≤600KB。未勾原图时严格执行：
+GIF 取首帧转 JPEG；无法解码返回 null，由调用方拦截并提示勾原图重试。
+仅当原文件本身已是 ≤1920px 的 JPEG 且 ≤600KB 时才原样上传（已达标）。 */
+async function compressImage(file){
+var ext=fileExt(file.name);
+var bmp=null, url="", img=null;
+try{ if(window.createImageBitmap) bmp=await createImageBitmap(file); }catch(e){ bmp=null; }
+if(!bmp){
+try{
+url=URL.createObjectURL(file);
+img=await new Promise(function(resolve,reject){
+var i=new Image(); i.onload=function(){resolve(i);}; i.onerror=reject; i.src=url; });
+}catch(e){ if(url) URL.revokeObjectURL(url); return null; }
+}
+try{
+var src=bmp||img, w=src.width||src.naturalWidth, h=src.height||src.naturalHeight;
+if(!w||!h) return null;
+var scale=Math.min(1,1920/Math.max(w,h)), quality=0.8, blob=null;
+for(var attempt=0;attempt<8;attempt++){
+var canvas=document.createElement("canvas");
+canvas.width=Math.max(1,Math.round(w*scale));
+canvas.height=Math.max(1,Math.round(h*scale));
+var ctx2=canvas.getContext("2d");
+ctx2.fillStyle="#ffffff"; ctx2.fillRect(0,0,canvas.width,canvas.height);
+ctx2.drawImage(src,0,0,canvas.width,canvas.height);
+blob=await canvasBlob(canvas,quality);
+if(blob&&blob.size<=600*1024) break;
+if(quality>0.45) quality-=0.15; else scale*=0.8;
+}
+if(!blob) return null;
+if((ext==="jpg"||ext==="jpeg")&&Math.max(w,h)<=1920&&file.size<=600*1024&&blob.size>=file.size)
+return file;
+var base=String(file.name||"photo").replace(/\.[^.]*$/,"")||"photo";
+return new File([blob],base+".jpg",{type:"image/jpeg",lastModified:Date.now()});
+}catch(e){ return null; }
+finally{ if(bmp&&bmp.close) bmp.close(); if(url) URL.revokeObjectURL(url); }
+}
+async function startUploads(files, ctx){
 if (!files.length) return;
-files.forEach(function(file){
-var job = { id: uid("job"), file: file, name: file.name, size: file.size,
-projectId: ctx.projectId, projectName: ctx.projectName,
-category: ctx.category, uploader: ctx.uploader,
-status: "waiting", progress: 0, error: "",
-path: (ctx.projectId || "unfiled") + "/" + Date.now() + "_" +
-Math.random().toString(36).slice(2, 8) + "_" + safeFileName(file.name) };
-if (file.size > MAX_FILE_SIZE){
-job.status = "error";
-job.error = "超过单文件 50MB 上限，未上传";
+var jobs=files.map(function(file){
+var job={ id:uid("job"), file:file, originalFile:file, name:file.name, size:file.size,
+projectId:ctx.projectId, projectName:ctx.projectName,
+category:ctx.category, uploader:ctx.uploader, useOriginal:!!ctx.original,
+status:"preparing", progress:0, error:"", note:"", hash:"", retryable:false, path:"" };
+if(file.size>MAX_FILE_SIZE){ job.status="error"; job.error="超过单文件 50MB 上限，未上传"; }
+else if(!isAllowedFile(file)){
+job.status="error";
+job.error="类型不支持，已拒绝（仅图片/PDF/Word/Excel/PPT/DWG/ZIP/RAR/TXT，可执行文件禁止上传）";
 }
 uploadJobs.push(job);
+return job;
 });
 updateUploadJobsDom();
+var sensitive=jobs.filter(function(j){ return j.status==="preparing"&&isSensitive(j.originalFile,j.category); });
+if(sensitive.length){
+var ok=await new Promise(function(resolve){
+confirmModal("敏感文件确认",
+"以下文件涉及合同/报价/结算，上传后为公开链接，拿到链接的人都能查看：\n"+
+sensitive.map(function(j){return "· "+j.name;}).join("\n")+"\n确认上传？",
+"确认上传",function(){ resolve(true); },function(){ resolve(false); });
+});
+if(!ok) sensitive.forEach(function(j){
+j.status="skipped"; j.note="已取消敏感文件上传"; });
+updateUploadJobsDom();
+}
+var seen={};
+byKind("document").forEach(function(d){
+if(!isDeletedDoc(d)&&s(d,"hash")&&s(d,"project")===(ctx.projectName||""))
+seen[s(d,"hash")]=s(d,"fileName")||s(d,"title"); });
+uploadJobs.forEach(function(j){
+if(jobs.indexOf(j)<0&&j.hash&&j.projectName===(ctx.projectName||"")&&
+(j.status==="waiting"||j.status==="uploading"||j.status==="done"))
+seen[j.hash]=j.name; });
+var skipped=0;
+for(var i=0;i<jobs.length;i++){
+var job=jobs[i];
+if(job.status!=="preparing") continue;
+try{
+job.hash=await sha256Hex(job.originalFile);
+if(job.hash&&seen[job.hash]){
+job.status="skipped"; skipped++;
+job.note="该项目已存在相同文件「"+seen[job.hash]+"」，已跳过重复上传";
+updateUploadJobsDom(); continue;
+}
+if(job.hash) seen[job.hash]=job.name;
+if(isImageFile(job.originalFile)&&!job.useOriginal){
+var prepared=await compressImage(job.originalFile);
+if(!prepared){
+job.status="error";
+job.error="此图片无法在浏览器端压缩（如 HEIC 解码失败），已拦截。请勾选「传原图」后重试，或先转成 JPG 再上传";
+updateUploadJobsDom(); continue;
+}
+if(prepared!==job.originalFile){
+job.note="已压缩 "+fmtSize(job.originalFile.size)+" → "+fmtSize(prepared.size);
+job.file=prepared; job.name=prepared.name; job.size=prepared.size;
+}else job.note="照片已达标（≤1920px、≤600KB），直接上传";
+}else if(isImageFile(job.originalFile)&&job.useOriginal){
+job.note="原图上传（未压缩，占空间）";
+}
+job.path=(job.projectId||"unfiled")+"/"+Date.now()+"_"+
+Math.random().toString(36).slice(2,8)+"_"+safeFileName(job.name);
+job.status="waiting";
+}catch(e){
+job.status="error"; job.error="文件处理失败，未上传，请重试选择";
+}
+updateUploadJobsDom();
+processUploadQueue();
+}
+if(skipped) toast("有 "+skipped+" 个重复文件已跳过（同项目已有相同文件）");
 processUploadQueue();
 }
 function processUploadQueue(){
@@ -514,7 +693,8 @@ var job = null;
 for (var i = 0; i < uploadJobs.length; i++)
 if (uploadJobs[i].status === "waiting") { job = uploadJobs[i]; break; }
 if (!job){
-if (uploadJobs.length && uploadJobs.every(function(j){ return j.status === "done"; }))
+if (uploadJobs.length && uploadJobs.some(function(j){ return j.status === "done"; }) &&
+uploadJobs.every(function(j){ return j.status === "done" || j.status === "skipped"; }))
 toast("照片/文件已全部上传，并归档到资料页");
 return;
 }
@@ -545,11 +725,14 @@ title: job.name, category: category, project: job.projectName || "",
 count: 1, date: TODAY, note: "",
 fileName: job.name, filePath: job.path, fileUrl: url,
 fileType: job.file.type || "", fileSize: job.size,
+hash: job.hash || "",
+originalSize: job.originalFile ? job.originalFile.size : job.size,
+compressed: !!(job.originalFile && job.file !== job.originalFile),
 uploader: job.uploader || "" } });
 });
 updateUploadJobsDom();
 } else {
-job.status = "error";
+job.status = "error"; job.retryable = true;
 job.error = "上传失败（" + xhr.status + "），请检查网络后重试";
 updateUploadJobsDom();
 toast("「" + job.name + "」上传失败，可点重试");
@@ -558,7 +741,7 @@ processUploadQueue();
 });
 xhr.addEventListener("error", function(){
 uploading = false;
-job.status = "error"; job.error = "网络中断，上传失败，请重试";
+job.status = "error"; job.retryable = true; job.error = "网络中断，上传失败，请重试";
 updateUploadJobsDom();
 toast("「" + job.name + "」上传失败，可点重试");
 processUploadQueue();
@@ -585,7 +768,7 @@ var box = document.getElementById(boxId), input = document.getElementById(inputI
 if (!box || !input) return;
 input.addEventListener("change", function(){
 var files = Array.prototype.slice.call(input.files || []);
-input.value = "";
+input.value = ""; input.blur();
 if (!files.length) return;
 var ctx = getCtx();
 if (ctx) startUploads(files, ctx);
@@ -783,7 +966,7 @@ if(key==="hazards") return st.openHazards.length||"";
 if(key==="tasks") return st.taskCounts["待办"]+st.taskCounts["进行中"]+st.taskCounts["待回复"]||"";
 if(key==="materials") return st.materialAlerts.length?("预警 "+st.materialAlerts.length):"";
 if(key==="documents"){
-var att=byKind("document").filter(function(d){return s(d,"fileUrl");}).length;
+var att=byKind("document").filter(function(d){return !isDeletedDoc(d)&&s(d,"fileUrl");}).length;
 return att||""; }
 return "";
 }
@@ -958,7 +1141,8 @@ html+='<section class="uploadbox" id="fillUploadBox" style="margin-top:.9rem">'
 '」，选择后立即上传，自动归档到资料页（照片自动归「照片」类）。上传人取上方填报人姓名。</p>'
 +'<div class="row"><label class="btn primary">选择照片 / 文件'
 +'<input type="file" id="fillFiles" multiple accept="'+UPLOAD_ACCEPT+'" hidden></label>'
-+'<span class="faint small">手机可选拍照或相册，也可拖拽到这里；支持 PDF、图纸、Office、压缩包，单文件 ≤ 50MB</span></div>'
++'<label class="checkline"><input type="checkbox" id="fillOriginal" aria-label="传原图（不压缩，占空间）"'+(fillOriginalPhoto?" checked":"")+'>传原图（不压缩，占空间）</label>'
++'<span class="faint small">照片默认自动压缩（长边≤1920，目标≤600KB）；支持 PDF、DWG、Office、ZIP/RAR、TXT，单文件 ≤ 50MB，可执行文件禁止上传</span></div>'
 +'<div id="uploadJobs">'+uploadJobsHtml()+"</div>"
 +(atts.length?'<h3 style="margin-top:1rem">该项目附件 <span class="muted small">'+atts.length+' 个，点图片看大图</span></h3>'
 +attachGridHtml(atts.slice(0,12))
@@ -987,6 +1171,8 @@ return '<div class="'+(full?"full":"")+'"><label for="'+id+'">'+esc(label)+"</la
 }
 function readField(key){ var el=document.getElementById("f_"+key); return el?el.value.trim():""; }
 function bindFill(){
+var fo=document.getElementById("fillOriginal");
+if(fo) fo.addEventListener("change",function(){ fillOriginalPhoto=fo.checked; fo.blur(); });
 bindUpload("fillUploadBox","fillFiles",function(){
 var nameEl=document.getElementById("fillName");
 var name=nameEl?nameEl.value.trim():"";
@@ -994,7 +1180,9 @@ if(!name){ toast("请先填你的姓名，再上传照片/文件"); if(nameEl) n
 myName=name;
 var p=findItem(fillProjectId);
 if(!p){ toast("请先选择项目"); return null; }
-return {projectId:p.id,projectName:s(p,"name"),category:"自动分类",uploader:name};
+var orig=document.getElementById("fillOriginal");
+fillOriginalPhoto=!!(orig&&orig.checked);
+return {projectId:p.id,projectName:s(p,"name"),category:"自动分类",uploader:name,original:fillOriginalPhoto};
 });
 var sel=document.getElementById("fillProject");
 if(sel) sel.addEventListener("change",function(){ fillProjectId=sel.value;
@@ -1153,13 +1341,15 @@ return true; });
 function viewList(p,st){
 var cfg=LIST_CFG[p];
 var statusOptions=cfg.quick||null;
-var list=applyFilter(byKind(cfg.kind).slice().sort(function(a,b){
+var list=applyFilter(byKind(cfg.kind).filter(function(i){
+return cfg.kind!=="document"||!isDeletedDoc(i); }).slice().sort(function(a,b){
 return String(b.updated_at||"").localeCompare(String(a.updated_at||"")); }),p,cfg);
 var html=pageHead(cfg.title,cfg.sub,
 '<button class="btn primary" data-add="'+cfg.kind+'">＋ 新增'+FIELD_DEFS[cfg.kind].title+"</button>");
 html+=toolbarHtml(p,statusOptions);
 if(cfg.kind==="document"){
 if(!upDocProject&&projectNames().length) upDocProject=projectNames()[0];
+html+=capacityHtml();
 html+='<section class="uploadbox" id="docUploadBox" style="margin-bottom:.9rem">'
 +'<h3>上传照片 / 文件</h3>'
 +'<div class="formgrid" style="margin:.7rem 0">'
@@ -1174,8 +1364,9 @@ return '<option'+(upDocCategory===c?" selected":"")+">"+esc(c)+"</option>";}).jo
 +'<input id="upName" value="'+esc(myName)+'" placeholder="如 张三" autocomplete="name"></div>'
 +'<div style="display:flex;align-items:flex-end"><label class="btn primary" style="flex:1">选择照片 / 文件'
 +'<input type="file" id="docFiles" multiple accept="'+UPLOAD_ACCEPT+'" hidden></label></div>'
++'<div class="full"><label class="checkline"><input type="checkbox" id="upOriginal" aria-label="传原图（不压缩，占空间）"'+(docOriginalPhoto?" checked":"")+'>传原图（不压缩，占空间）</label></div>'
 +"</div>"
-+'<span class="faint small">手机可选拍照或相册，也可拖拽到这里；自动分类时照片归「照片」、图纸归「图纸与设计变更」。单文件 ≤ 50MB。</span>'
++'<span class="faint small">照片默认自动压缩（长边≤1920，目标≤600KB），勾选原图才不压缩；自动分类时照片归「照片」、DWG 归「图纸与设计变更」。仅图片/PDF/Office/DWG/ZIP/RAR/TXT，单文件 ≤ 50MB，可执行文件禁止上传。合同/报价/结算类上传前会再次确认。</span>'
 +'<div id="uploadJobs">'+uploadJobsHtml()+"</div></section>";
 var miss=projects().map(function(pr){var md=missingDocs(pr);
 return {name:s(pr,"name"),md:md};}).filter(function(x){return x.md.list.length;});
@@ -1185,9 +1376,13 @@ if(miss.length) html+='<section class="card" style="margin-bottom:.9rem"><h3>各
 (x.md.estimate?"（默认清单估算，仅提示不预警）":"")+"</span></div></div>";}).join("")
 +"</div></section>";
 }
-if(!list.length) return html+'<div class="empty">'+(cfg.kind==="document"
+if(!list.length){
+html+='<div class="empty">'+(cfg.kind==="document"
 ?"暂无资料，用上方上传照片/文件，或点右上角登记纸质资料。"
 :"暂无记录，点右上角新增；团队填报的问题也会同步进来。")+"</div>";
+if(cfg.kind==="document") html+=recycleHtml();
+return html;
+}
 html+='<section class="card"><div class="list">'+list.map(function(i){
 var od=cfg.overdue(i), stt=cfg.status(i);
 if(cfg.kind==="document"&&s(i,"fileUrl")){
@@ -1218,6 +1413,7 @@ return '<div class="item"><div class="grow"><div class="row"><b>'+esc(cfg.main(i
 +'<button class="btn small" data-edit="'+esc(i.id)+'">编辑</button>'
 +'<button class="btn small danger" data-del="'+esc(i.id)+'">删除</button></div></div>';
 }).join("")+"</div></section>";
+if(cfg.kind==="document") html+=recycleHtml();
 return html;
 }
 /* ============ 任务看板 ============ */
@@ -1406,8 +1602,9 @@ return pageHead("系统设置","数据存于云库，全员同一份；导出可
 (pendingOps.length?" · 有 "+pendingOps.length+" 项待重试":" · 无待同步项")+"</p>"
 +'<div class="row"><button class="btn" id="setSync">立即同步</button></div>'
 +'<p class="small muted" style="margin-top:.7rem">照片/文件附件 '
-+byKind("document").filter(function(d){return s(d,"fileUrl");}).length
-+' 个，存在云存储，资料归档页可查看、下载、删除（删记录同时删云文件）。</p>'
++byKind("document").filter(function(d){return !isDeletedDoc(d)&&s(d,"fileUrl");}).length
++' 个，存在云存储，资料归档页可查看、下载；删除先进回收站，永久删除才删云文件。回收站 '
++byKind("document").filter(isDeletedDoc).length+' 项。</p>'
 +'<p class="small faint" style="margin-top:.7rem">拿到链接的人都能查看和填报，包括成本回款。链接只发团队内部。</p></section>'
 +'<section class="card"><h3>导出 / 导入</h3>'
 +'<div class="row"><button class="btn primary" id="exportBtn">导出全部数据（JSON）</button>'
@@ -1502,15 +1699,16 @@ closeEditor(); saveItem(item); toast("已保存，正在同步到云库");
 });
 }
 function closeEditor(){ document.getElementById("modalRoot").innerHTML=""; editingId=null; }
-function confirmModal(title,body,okText,onOk){
+function confirmModal(title,body,okText,onOk,onCancel){
 document.getElementById("modalRoot").innerHTML=
 '<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true">'
 +"<h2>"+esc(title)+'</h2><p class="muted">'+esc(body).replace(/\n/g,"<br>")+"</p>"
 +'<div class="actions"><button class="btn danger" id="confirmOk" style="flex:1">'+esc(okText)+"</button>"
 +'<button class="btn" id="confirmCancel">取消</button></div></div></div>';
-document.getElementById("confirmCancel").addEventListener("click",closeEditor);
+document.getElementById("confirmCancel").addEventListener("click",function(){
+closeEditor(); if(onCancel) onCancel(); });
 document.getElementById("modalBack").addEventListener("click",function(e){
-if(e.target.id==="modalBack") closeEditor(); });
+if(e.target.id==="modalBack"){ closeEditor(); if(onCancel) onCancel(); } });
 document.getElementById("confirmOk").addEventListener("click",function(){ closeEditor(); onOk(); });
 }
 /* ============ 新增项目 / 项目详情 / 删除项目 ============ */
@@ -1648,13 +1846,17 @@ upN=document.getElementById("upName");
 if(upP) upP.addEventListener("change",function(){ upDocProject=upP.value; });
 if(upC) upC.addEventListener("change",function(){ upDocCategory=upC.value; });
 if(upN) upN.addEventListener("change",function(){ myName=upN.value.trim(); });
+var upO=document.getElementById("upOriginal");
+if(upO) upO.addEventListener("change",function(){ docOriginalPhoto=upO.checked; upO.blur(); });
 bindUpload("docUploadBox","docFiles",function(){
 var name=upN?upN.value.trim():"";
 if(name) myName=name;
 var projName=upP?upP.value:"";
 var proj=projects().filter(function(x){return s(x,"name")===projName;})[0];
+var origEl=document.getElementById("upOriginal");
+docOriginalPhoto=!!(origEl&&origEl.checked);
 return {projectId:proj?proj.id:"unfiled",projectName:projName,
-category:upC?upC.value:"自动分类",uploader:name||myName};
+category:upC?upC.value:"自动分类",uploader:name||myName,original:docOriginalPhoto};
 });
 }
 var q=document.getElementById("fltQ");
@@ -1720,7 +1922,7 @@ confirmModal("清除示例数据","将删除 "+samples.length+" 条带「示例�
 });
 }
 document.addEventListener("click",function(e){
-var t=e.target.closest("[data-go],[data-add],[data-add-project],[data-detail],[data-del-project],[data-edit],[data-del],[data-fill],[data-move],[data-aitab],[data-stockin],[data-stockout],[data-view-file],[data-retry-job],[data-clear-jobs]");
+var t=e.target.closest("[data-go],[data-add],[data-add-project],[data-detail],[data-del-project],[data-edit],[data-del],[data-fill],[data-move],[data-aitab],[data-stockin],[data-stockout],[data-view-file],[data-retry-job],[data-clear-jobs],[data-restore-doc],[data-purge-doc]");
 if(!t) return;
 if(t.hasAttribute("data-view-file")) openLightbox(t.getAttribute("data-view-file"));
 else if(t.hasAttribute("data-retry-job")){
@@ -1729,8 +1931,27 @@ if(job&&job.file){ job.status="waiting"; job.progress=0; job.error="";
 updateUploadJobsDom(); processUploadQueue(); }
 }
 else if(t.hasAttribute("data-clear-jobs")){
-uploadJobs=uploadJobs.filter(function(j){return j.status!=="done";});
+uploadJobs=uploadJobs.filter(function(j){return j.status!=="done"&&j.status!=="skipped";});
 updateUploadJobsDom();
+}
+else if(t.hasAttribute("data-restore-doc")){
+var rd=findItem(t.getAttribute("data-restore-doc")); if(!rd) return;
+saveItem({id:rd.id,kind:rd.kind,data:Object.assign({},rd.data,
+{deleted:false,deletedAt:"",deletedBy:""})});
+toast("已从回收站恢复");
+}
+else if(t.hasAttribute("data-purge-doc")){
+var pd=findItem(t.getAttribute("data-purge-doc")); if(!pd) return;
+var plabel=s(pd,"fileName")||s(pd,"title")||"该附件";
+confirmModal("永久删除",
+"确定永久删除「"+plabel+"」？\n云端文件和归档记录会一起删除、释放容量，全员都看不到，无法恢复。",
+"确认永久删除",function(){
+var done=function(){ deleteItem(pd.id); toast("已永久删除，容量已释放"); };
+if(s(pd,"filePath"))
+deleteCloudFile(s(pd,"filePath")).then(done).catch(function(){
+toast("云端文件删除失败，记录保留在回收站，可稍后重试"); });
+else done();
+});
 }
 else if(t.hasAttribute("data-go")) go(t.getAttribute("data-go"));
 else if(t.hasAttribute("data-add-project")) openNewProject();
@@ -1743,15 +1964,13 @@ else if(t.hasAttribute("data-del")){
 var d=findItem(t.getAttribute("data-del")); if(!d) return;
 if(d.kind==="project"){ confirmDeleteProject(d.id); return; }
 var label=s(d,"name")||s(d,"title")||s(d,"drawing")||FIELD_DEFS[d.kind].title;
-if(d.kind==="document"&&s(d,"filePath")){
-confirmModal("删除附件","确定删除「"+label+"」？\n归档记录和云端文件会一起删除，全员都看不到，无法恢复。",
-"确认删除附件",function(){
-deleteCloudFile(s(d,"filePath")).then(function(){
-deleteItem(d.id); toast("附件和云端文件已删除");
-}).catch(function(){
-deleteItem(d.id);
-toast("记录已删除，但云端文件删除失败，可能残留占用空间");
-});
+if(d.kind==="document"){
+confirmModal("删除资料","确定删除「"+label+"」？\n会先移入回收站（云文件保留、仍占容量），可在资料归档页底部恢复；永久删除才真正删云文件。",
+"移入回收站",function(){
+saveItem({id:d.id,kind:d.kind,data:Object.assign({},d.data,{
+deleted:true,deletedAt:new Date().toISOString(),
+deletedBy:myName||"未填写姓名"})});
+toast("已移入回收站，可在资料归档页恢复");
 });
 return;
 }
