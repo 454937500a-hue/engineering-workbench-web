@@ -193,7 +193,7 @@ h1{font-size:1.28rem}
 "use strict";
 /* 页面版本号：显示在顶栏与页脚。微信里看到的版本号与最新通知不一致，
 说明打开的是缓存旧版，请下拉刷新或关掉重新打开链接。每次发布必须改这里。 */
-var APP_VERSION = "v2027.01.02-P0";
+var APP_VERSION = "v2027.01.02-P0.1";
 /* ============ 云库（Supabase） ============ */
 var SB_URL = "https://myuegbpuqzuygilkcgvr.supabase.co";
 var SB_KEY = "sb_publishable_50smDwi4UbV_nfjgZcWwVg_h86au5MG";
@@ -433,8 +433,92 @@ String(d.getMinutes()).padStart(2,"0"); }
 function daysUntil(dateValue){ if(!dateValue) return null;
 return Math.round((new Date(dateValue.slice(0,10)+"T00:00:00")-
 new Date(TODAY+"T00:00:00"))/86400000); }
-function taskClosed(t){ return taskStatus(t)==="已完成"&&!!s(t,"reviewer")&&!!s(t,"reviewAt"); }
+/* 完成凭证须「实质非空」：必须含至少一个文字或数字。纯空格、全角空格、
+零宽字符（U+200B–U+200D、U+2060、U+FEFF 等）、"[]" 之类只有符号的
+内容一律不算凭证，复核人/复核时间同口径。 */
+function hasSubstantiveText(v){
+return /[\p{L}\p{N}]/u.test(String(v==null?"":v)
+.replace(/[\u200B-\u200D\u2060\u00AD\uFEFF]/g,""));
+}
+function hasSubstantiveProof(v){ return hasSubstantiveText(v); }
+function taskProofValid(t){ return hasSubstantiveProof(s(t,"proof")); }
+/* 记录上「声称已销项」：已完成且填了复核人+复核时间（不看凭证/待补证）。
+历史数据可能声称销项却缺凭证或待补证，这类不算真闭环（见 taskClosed），
+须先补齐实质凭证、清除待补证，再重新复核销项。 */
+function taskClosureClaimed(t){
+return taskStatus(t)==="已完成"&&hasSubstantiveText(s(t,"reviewer"))&&
+hasSubstantiveText(s(t,"reviewAt"));
+}
+function taskClosed(t){
+return taskClosureClaimed(t)&&taskProofValid(t)&&
+!(t&&t.data&&t.data.evidencePending);
+}
 function taskPendingReview(t){ return taskStatus(t)==="已完成"&&!taskClosed(t); }
+/* 销项校验的中央闸门：所有保存路径（编辑弹窗、完成/复核弹窗、看板移动、
+快速改状态、批量级联保存）都经 saveItem 走这里，导入另做整批预检，
+任何一条路径都不能跳过。返回拦截原因，空串=放行。
+只拦「状态流转」与「清空凭证」，不冻结历史缺凭证记录的无关字段修改
+（如项目改名级联、标/清待补证），但这类记录不计闭环、不能销项。 */
+function closureSaveBlockReason(prev,next){
+if(!next||!next.data) return "";
+var nd=next.data;
+if(next.kind==="task"){
+var nextStatus=nd.status==="待确认"?"待回复":String(nd.status||"");
+var prevStatus=prev?taskStatus(prev):"";
+var proofOk=hasSubstantiveProof(nd.proof);
+var prevProofOk=prev?taskProofValid(prev):false;
+var prevClaimed=prev?taskClosureClaimed(prev):false;
+var nextClaimed=nextStatus==="已完成"&&hasSubstantiveText(nd.reviewer)&&
+hasSubstantiveText(nd.reviewAt);
+if(prevClaimed&&prevProofOk&&!proofOk)
+return "已销项任务禁止清空完成凭证：请保留实质有效的完成凭证文字";
+if(nextStatus==="已完成"&&!proofOk&&prevStatus!=="已完成")
+return "标完成须填写实质有效的完成凭证（纯空格、全角空格、零宽字符或 [] 不算凭证）";
+if(nextStatus==="已完成"&&!proofOk&&prevProofOk)
+return "已完成任务禁止清空完成凭证：请保留实质有效的完成凭证文字";
+/* 新的销项动作：此前未声称销项，或复核人/复核时间被改动（历史缺凭证
+记录换复核人重新销项也算）。无关字段级联不改这两项，不受影响。 */
+var newClosureClaim=nextClaimed&&(!prevClaimed||
+String(nd.reviewer||"")!==s(prev,"reviewer")||
+String(nd.reviewAt||"")!==s(prev,"reviewAt"));
+if(newClosureClaim&&!proofOk)
+return "复核销项须先有实质有效的完成凭证（纯空格、全角空格、零宽字符或 [] 不算凭证），请先补完成凭证";
+if(newClosureClaim&&nd.evidencePending)
+return "该任务待补证，补传照片/文件成功前不能复核销项";
+}
+if((next.kind==="inspection"||next.kind==="hazard")&&
+nd.status==="已闭环"&&nd.evidencePending&&
+!(prev&&s(prev,"status")==="已闭环"))
+return "该记录待补证，补传照片/文件成功前不能闭环";
+return "";
+}
+/* 导入整批预检（比日常保存更严）：文件里任何一条已完成任务缺实质凭证、
+待补证却声称已销项/已闭环，或覆盖已销项任务并清空凭证，整批拦截、
+一条都不写入。按文件顺序模拟同 ID 覆盖，批量也不能分步绕过。 */
+function importBlockReasons(list){
+var reasons=[], sim={};
+list.forEach(function(raw){
+var item=normalizeItem({id:raw.id,kind:raw.kind,
+data:Object.assign({},raw.data)});
+var prev=sim[item.id]||findItem(item.id);
+var reason=closureSaveBlockReason(prev,item);
+if(!reason&&item.kind==="task"){
+if(taskStatus(item)==="已完成"&&!taskProofValid(item))
+reason="已完成任务缺实质有效的完成凭证（纯空格、全角空格、零宽字符或 [] 不算凭证）";
+else if(taskClosureClaimed(item)&&item.data.evidencePending)
+reason="待补证任务不能以已复核销项状态导入，须先补证并重新复核";
+else if((s(item,"reviewer")&&!hasSubstantiveText(s(item,"reviewer")))||
+(s(item,"reviewAt")&&!hasSubstantiveText(s(item,"reviewAt"))))
+reason="复核人/复核时间不是实质内容（纯空格、零宽字符或 [] 不算）";
+}
+if(!reason&&(item.kind==="inspection"||item.kind==="hazard")&&
+s(item,"status")==="已闭环"&&item.data.evidencePending)
+reason="待补证记录不能以已闭环状态导入，须先补证再闭环";
+if(reason) reasons.push(kindLabel(item.kind)+"「"+itemTitle(item)+"」："+reason);
+sim[item.id]=item;
+});
+return reasons;
+}
 function toast(msg){ var r=document.getElementById("toastRoot");
 r.innerHTML='<div class="toast">'+esc(msg)+"</div>";
 setTimeout(function(){ r.innerHTML=""; },3400); }
@@ -1123,7 +1207,9 @@ missing:(s(tk,"acceptStd")?"":"验收标准、")+"完成凭证+复核销项",go:
 out.push({level:"待复核",owner:s(tk,"reviewer")||s(tk,"assignee"),
 matter:"任务待复核："+s(tk,"title")+(s(tk,"project")?"（"+s(tk,"project")+"）":""),
 due:s(tk,"due"),overdue:overdueDays(s(tk,"due")),
-missing:s(tk,"proof")?"复核销项（复核人+复核时间）":"完成凭证+复核销项",go:"tasks"}); });
+missing:!taskProofValid(tk)?"完成凭证+复核销项":
+(tk.data&&tk.data.evidencePending)?"补传照片/文件凭证后复核销项":
+"复核销项（复核人+复核时间）",go:"tasks"}); });
 st.materialAlerts.forEach(function(m){
 out.push({level:"预警",owner:"",
 matter:"材料低于安全库存："+s(m,"name")+(s(m,"project")?"（"+s(m,"project")+"）":""),
@@ -1272,6 +1358,8 @@ return flushPromise;
 function saveItem(it,opts){
 opts=opts||{};
 var prev=findItem(it.id);
+var blockReason=closureSaveBlockReason(prev,it);
+if(blockReason){ toast(blockReason); return Promise.resolve(false); }
 it.updated_at=new Date().toISOString(); it.updated_by=opts.actor||myName||"";
 var idx=-1; items.forEach(function(x,i){ if(x.id===it.id) idx=i; });
 if(idx>=0) items[idx]=it; else items.push(it);
@@ -1911,8 +1999,8 @@ if(od>=3) flags+=pill("升级提示：请升级给项目负责人"+(projOwner?"�
 if(closed) flags+=pill("已复核闭环","green");
 else if(pending) flags+=pill("待复核销项","violet");
 if(t.data&&t.data.evidencePending) flags+=pill("待补证 · 不能销项","red");
-if(col==="已完成"&&!s(t,"proof")) flags+=pill("缺完成凭证","red");
-else if(s(t,"proof")) flags+=pill("有完成凭证","green");
+if(col==="已完成"&&!taskProofValid(t)) flags+=pill("缺完成凭证","red");
+else if(taskProofValid(t)) flags+=pill("有完成凭证","green");
 return '<article class="taskcard'+(od?" overdue":dueSoon?" due-soon":"")+'"><b>'+esc(s(t,"title"))+"</b>"
 +'<div class="muted small" style="margin:.3rem 0">'
 +[s(t,"project"),s(t,"assignee")?"负责人 "+s(t,"assignee"):"负责人未填",
@@ -1920,7 +2008,7 @@ s(t,"priority")?"优先级 "+s(t,"priority"):"",s(t,"source")?"来源 "+s(t,"sou
 s(t,"due")?"截止 "+s(t,"due"):"截止未填"].filter(Boolean).join(" · ")+"</div>"
 +(s(t,"acceptStd")?'<div class="small">验收：'+esc(s(t,"acceptStd"))+"</div>":"")
 +(flags?'<div class="row" style="margin-top:.4rem;gap:.35rem">'+flags+"</div>":"")
-+(s(t,"proof")?'<div class="small" style="margin-top:.4rem">完成凭证：'+esc(s(t,"proof"))
++(taskProofValid(t)?'<div class="small" style="margin-top:.4rem">完成凭证：'+esc(s(t,"proof"))
 +(s(t,"proofLink")?' <a href="'+esc(s(t,"proofLink"))+'" target="_blank" rel="noopener">附件链接</a>':"")
 +(s(t,"completedBy")?'<span class="muted"> · '+esc(s(t,"completedBy"))
 +(s(t,"completedAt")?" "+esc(s(t,"completedAt")):"")+"</span>":"")+"</div>":"")
@@ -1930,9 +2018,9 @@ s(t,"due")?"截止 "+s(t,"due"):"截止未填"].filter(Boolean).join(" · ")+"</
 +(ci>0?'<button class="btn small" data-move="'+esc(t.id)+'|-1">← '+TASK_STATUS[ci-1]+"</button>":"")
 +(ci<3?'<button class="btn small" data-move="'+esc(t.id)+'|1">'+TASK_STATUS[ci+1]+" →</button>":"")
 +(col!=="已完成"?'<button class="btn small primary" data-complete-task="'+esc(t.id)+'">完成（填凭证）</button>':"")
-+(pending&&s(t,"proof")&&!(t.data&&t.data.evidencePending)?'<button class="btn small primary" data-review-task="'+esc(t.id)+'">复核销项</button>':"")
++(pending&&taskProofValid(t)&&!(t.data&&t.data.evidencePending)?'<button class="btn small primary" data-review-task="'+esc(t.id)+'">复核销项</button>':"")
 +(!closed?'<button class="btn small'+(t.data&&t.data.evidencePending?" primary":"")+'" data-evidence="'+esc(t.id)+'">拍照补证</button>':"")
-+(pending&&!s(t,"proof")?'<button class="btn small primary" data-complete-task="'+esc(t.id)+'">补完成凭证</button>':"")
++(pending&&!taskProofValid(t)?'<button class="btn small primary" data-complete-task="'+esc(t.id)+'">补完成凭证</button>':"")
 +'<button class="btn small" data-edit="'+esc(t.id)+'">编辑</button>'
 +'<button class="btn small danger" data-del="'+esc(t.id)+'">删除</button></div></article>';
 }).join(""):'<p class="faint small">暂无</p>')
@@ -2114,7 +2202,7 @@ return pageHead("系统设置","数据存于云库，全员同一份；一键备
 +'<div class="row"><button class="btn primary" id="exportBtn">一键下载备份 JSON</button>'
 +'<label class="btn" style="margin:0">导入合并<input type="file" id="importFile" accept=".json,application/json" hidden></label></div>'
 +'<p class="small muted" style="margin-top:.7rem">备份含 schema_version、导出时间、全部真实数据与附件清单（名称/项目/大小/链接/哈希），示例数据已隔离排除，不含任何密钥。'
-+'导入前会显示条数，确认后按记录 ID 合并写入云库，同 ID 以导入文件为准。</p>'
++'导入前会显示条数并做销项校验（已完成任务须有实质有效的完成凭证、待补证不能已销项/已闭环、已销项凭证不能被清空），不合格整批拦截不写入；确认后按记录 ID 合并写入云库，同 ID 以导入文件为准。</p>'
 +(samples.length
 ?'<div class="notice" style="margin:.7rem 0 0">示例数据共 <b>'+samples.length+'</b> 条（'+esc(sampleBreakdown)+'），已隔离：不计入统计、异常、台账、导出与复制，也不会自动删除。'
 +'清除前请确认真实数据已录入，建议先下载一份备份。'
@@ -2299,22 +2387,36 @@ toast("完成率请填 0–100 的数字，或留空"); return; }
 if(editingKind==="task"){
 if(!data.regDate) data.regDate=TODAY;
 if(data.acceptStd===undefined) data.acceptStd="";
-if(data.status==="已完成"&&!String(data.proof||"").trim()){
-toast("标完成须填写完成凭证（文字说明，可附附件链接）");
+if(data.status==="已完成"&&!hasSubstantiveProof(data.proof)){
+toast("标完成须填写实质有效的完成凭证（文字说明，可附附件链接；纯空格、全角空格、零宽字符或 [] 不算凭证）");
 var pf=document.getElementById("e_proof"); if(pf) pf.focus(); return; }
-if(data.reviewAt&&!String(data.reviewer||"").trim()){
+if(data.reviewer&&!hasSubstantiveText(data.reviewer)){
+toast("复核人须填实质姓名（纯空格、零宽字符或 [] 不算）");
+var rv0=document.getElementById("e_reviewer"); if(rv0) rv0.focus(); return; }
+if(data.reviewAt&&!hasSubstantiveText(data.reviewAt)){
+toast("复核时间须填实质内容（纯空格、零宽字符或 [] 不算）");
+var ra=document.getElementById("e_reviewAt"); if(ra) ra.focus(); return; }
+if(data.reviewAt&&!hasSubstantiveText(data.reviewer)){
 toast("填了复核时间须同时填复核人");
 var rv=document.getElementById("e_reviewer"); if(rv) rv.focus(); return; }
-if(data.reviewAt&&it&&it.data&&it.data.evidencePending){
+if(data.status==="已完成"&&data.reviewAt&&data.evidencePending){
 toast("该任务待补证，补传照片/文件成功前不能复核销项"); return; }
-if(data.status==="已完成"&&data.reviewer&&!data.reviewAt&&!(it&&it.data&&it.data.evidencePending))
+if(data.status==="已完成"&&hasSubstantiveText(data.reviewer)&&!data.reviewAt&&
+hasSubstantiveProof(data.proof)&&!data.evidencePending)
 data.reviewAt=fmtDateTime();
 if(data.status==="已完成"&&!data.completedBy) data.completedBy=actor;
 if(data.status==="已完成"&&!data.completedAt) data.completedAt=fmtDateTime();
 }
 if((editingKind==="inspection"||editingKind==="hazard")&&
-data.status==="已闭环"&&it&&it.data&&it.data.evidencePending){
+data.status==="已闭环"&&data.evidencePending){
 toast("该记录待补证，补传照片/文件成功前不能闭环"); return; }
+/* 与 saveItem 中央闸门同一口径先行拦截（如已销项改状态同时清空凭证），
+避免弹窗误报保存成功 */
+var closureBlock=closureSaveBlockReason(it,{id:editingId||"",kind:editingKind,data:data});
+if(closureBlock){
+toast(closureBlock);
+var pf2=document.getElementById("e_proof"); if(pf2) pf2.focus();
+return; }
 /* 出入库：先回滚旧记录对库存的影响，再按新记录生效；材料归属强制校验 */
 var extraSaves=[];
 if(editingKind==="stock"){
@@ -2581,19 +2683,26 @@ var ctBtn=document.getElementById("ctSave");
 var name=document.getElementById("ct_name").value.trim();
 var proof=document.getElementById("ct_proof").value.trim();
 var link=document.getElementById("ct_link").value.trim();
-if(!name){ toast("请填完成人姓名"); document.getElementById("ct_name").focus(); return; }
-if(!proof){ toast("请填写完成凭证（文字说明）"); document.getElementById("ct_proof").focus(); return; }
+if(!hasSubstantiveText(name)){ toast("请填完成人姓名"); document.getElementById("ct_name").focus(); return; }
+if(!hasSubstantiveProof(proof)){
+toast("请填写实质有效的完成凭证（文字说明；纯空格、全角空格、零宽字符或 [] 不算凭证）");
+document.getElementById("ct_proof").focus(); return; }
+var curTk=findItem(tk.id)||tk;
+/* 历史声称销项却缺凭证：补证后须重新复核，不能凭旧复核记录直接闭环 */
+var needReReview=taskClosureClaimed(curTk)&&!taskProofValid(curTk);
 myName=name;
 ctSaving=true; ctBtn.disabled=true; ctBtn.textContent="正在保存到云库…";
-saveItem({id:tk.id,kind:"task",data:Object.assign({},tk.data,{
+saveItem({id:tk.id,kind:"task",data:Object.assign({},curTk.data,{
 status:"已完成",proof:proof,proofLink:link,
-completedBy:name,completedAt:fmtDateTime()})},
+completedBy:name,completedAt:fmtDateTime()},
+needReReview?{reviewer:"",reviewAt:""}:{})},
 {actor:name,action:"完成任务（填凭证）",detail:"待复核销项",skipRender:true});
 var ok=await flushOps();
 ctSaving=false;
 if(ok){ closeEditor(); render();
-toast(tk.data&&tk.data.evidencePending
+toast(curTk.data&&curTk.data.evidencePending
 ?"已标完成，但待补证：补传照片/文件成功前不能复核销项"
+:needReReview?"完成凭证已补齐，须重新复核销项后才算闭环"
 :"已标完成并同步，等待复核销项"); }
 else{ ctBtn.disabled=false; ctBtn.textContent="保存失败，点此重试";
 toast("完成凭证未同步到云库，输入已保留，请检查网络后重试"); }
@@ -2603,7 +2712,9 @@ function openReviewTask(id){
 var tk=findItem(id); if(!tk||tk.kind!=="task") return;
 if(tk.data&&tk.data.evidencePending){
 toast("该任务待补证，补传照片/文件成功前不能销项"); openEvidenceUpload(id); return; }
-if(!s(tk,"proof")){ toast("先补完成凭证，再复核销项"); openCompleteTask(id); return; }
+if(taskStatus(tk)!=="已完成"){ toast("任务尚未标完成，不能复核销项"); return; }
+if(!taskProofValid(tk)){
+toast("先补实质有效的完成凭证，再复核销项"); openCompleteTask(id); return; }
 document.getElementById("modalRoot").innerHTML=
 '<div class="modal-back" id="modalBack"><div class="modal" role="dialog" aria-modal="true" aria-label="复核销项">'
 +"<h2>复核销项</h2>"
@@ -2622,10 +2733,16 @@ document.getElementById("rvSave").addEventListener("click",async function(){
 if(rvSaving) return;
 var rvBtn=document.getElementById("rvSave");
 var cur=findItem(tk.id);
-if(cur&&cur.data&&cur.data.evidencePending){
+if(!cur||cur.kind!=="task"){ toast("任务不存在，请刷新后重试"); return; }
+if(cur.data&&cur.data.evidencePending){
 toast("该任务待补证，补传照片/文件成功前不能销项"); openEvidenceUpload(tk.id); return; }
+if(taskStatus(cur)!=="已完成"||!taskProofValid(cur)){
+toast("完成凭证缺失或无效，先补实质有效的完成凭证，再复核销项");
+openCompleteTask(tk.id); return; }
 var name=document.getElementById("rv_name").value.trim();
-if(!name){ toast("请填复核人姓名"); document.getElementById("rv_name").focus(); return; }
+if(!hasSubstantiveText(name)){
+toast("请填复核人姓名（纯空格、零宽字符或 [] 不算）");
+document.getElementById("rv_name").focus(); return; }
 myName=name;
 var at=fmtDateTime();
 rvSaving=true; rvBtn.disabled=true; rvBtn.textContent="正在保存到云库…";
@@ -2724,6 +2841,9 @@ sel.addEventListener("change",async function(){
 var it=findItem(sel.getAttribute("data-quick")); if(!it) return;
 if(sel.value==="已闭环"&&it.data&&it.data.evidencePending){
 toast("该记录待补证，补传照片/文件成功前不能闭环"); render(); return; }
+var quickBlock=closureSaveBlockReason(it,
+{id:it.id,kind:it.kind,data:Object.assign({},it.data,{status:sel.value})});
+if(quickBlock){ toast(quickBlock); render(); return; }
 var data=Object.assign({},it.data,{status:sel.value});
 var ok=await saveItem({id:it.id,kind:it.kind,data:data});
 toast(ok?"状态已更新为 "+sel.value+" 并同步"
@@ -2796,6 +2916,16 @@ var parsed=JSON.parse(text);
 var list=Array.isArray(parsed)?parsed:parsed.items;
 if(!Array.isArray(list)) throw new Error("文件格式不对");
 list=list.filter(function(i){return i&&i.id&&i.kind&&i.data;});
+var importBlocks=importBlockReasons(list);
+if(importBlocks.length){
+confirmModal("导入被拦截",
+"文件中有 "+importBlocks.length+" 条记录不符合销项校验，整批未导入，云库未做任何修改：\n"
++importBlocks.slice(0,8).join("\n")
++(importBlocks.length>8?"\n……其余 "+(importBlocks.length-8)+" 条同类问题":"")
++"\n请先补齐实质有效的完成凭证、清除待补证（或改回未完成/未闭环状态），再重新导入。",
+"知道了",null,null,false);
+return;
+}
 confirmModal("导入合并", "文件中有 "+list.length+" 条记录，将按 ID 合并写入云库，同 ID 以导入文件为准。继续？",
 "确认导入",async function(actor){ if(actor) myName=actor;
 list.forEach(function(i){
@@ -2943,7 +3073,9 @@ var parts=t.getAttribute("data-move").split("|"), task=findItem(parts[0]);
 if(!task) return;
 var idx=TASK_STATUS.indexOf(taskStatus(task))+Number(parts[1]);
 idx=Math.max(0,Math.min(3,idx));
-if(TASK_STATUS[idx]==="已完成"&&!s(task,"proof")){ openCompleteTask(task.id); return; }
+if(TASK_STATUS[idx]==="已完成"&&!taskProofValid(task)){
+toast("先补实质有效的完成凭证，再标完成");
+openCompleteTask(task.id); return; }
 var nd=Object.assign({},task.data,{status:TASK_STATUS[idx]});
 if(TASK_STATUS[idx]!=="已完成"&&taskStatus(task)==="已完成"){
 nd.reviewAt=""; nd.reviewer=""; }
